@@ -4,7 +4,7 @@
 
 /**
  * Solar System Orrery — iOS Scriptable Widget & Interactive WebView
- * v1.0
+ * v1.1
  * ------------------------------------------------------------------
  * • 4 Curated Observatory Styles × Dark / Light / Auto (Built-in iOS Fonts):
  *     "brass"   → Horological Brass (Obsidian Dark & Enamel Ivory Light, default)
@@ -1244,7 +1244,7 @@ function drawSquareOrrery(canvasSize, opts, family) {
       ctx.fillEllipse(new Rect(hx - pr * 0.45, hy - pr * 0.45, pr * 0.9, pr * 0.9));
     }
 
-    if (st.planet.id === "earth" && (opts.view === "inner" || family !== "small")) {
+    if (st.planet.id === "earth" && !isTrueAU && (opts.view === "inner" || family !== "small")) {
       const moonOrbitR = pr + (opts.view === "inner" ? 10 : 5.5) * scaleFactor;
       ctx.setStrokeColor(new Color(theme.orbit, 0.30));
       ctx.setLineWidth(0.75 * scaleFactor);
@@ -2165,7 +2165,7 @@ function buildInteractiveHTML(opts) {
       <span class="kicker" id="modeLabel">SOLAR ORRERY · ELLIPTIC</span>
     </div>
     <div class="date-display" id="dateText">—</div>
-    <div class="moon-line">
+    <div class="moon-line" id="btnMoonHeader" style="cursor:pointer;pointer-events:auto;" title="Inspect Moon">
       <svg class="moon-glyph" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path id="moonLitPath" d="" fill="currentColor"/></svg>
       <span id="moonText">—</span>
     </div>
@@ -2206,7 +2206,7 @@ function buildInteractiveHTML(opts) {
       <button id="modeCircular">Circular</button>
       <button id="modeTrue">True AU</button>
     </div>
-    <div class="pop-hint" id="trueScaleHint">True linear proportions — pinch to zoom up to 28× to inspect the inner planets.</div>
+    <div class="pop-hint" id="trueScaleHint">True linear AU proportions — zoom up to 60× (the Moon only appears once its true 0.00257 AU orbit clears Earth).</div>
   </div>
   <div>
     <div class="pop-section-label">Reference Frame</div>
@@ -2399,7 +2399,7 @@ function applyTheme(style, appearance) {
 }
 
 function maxZoomForMode() {
-  return state.orbitMode === "true" ? 28.0 : 4.5;
+  return state.orbitMode === "true" ? 60.0 : 4.5;
 }
 
 function constellationForLon(lonDeg) {
@@ -2511,6 +2511,23 @@ window.addEventListener("resize", syncCanvasSize);
 syncCanvasSize();
 
 const activePointers = new Map();
+function zoomAt(factor, clientX, clientY) {
+  const oldZoom = state.zoom;
+  const newZoom = Math.max(0.5, Math.min(maxZoomForMode(), oldZoom * factor));
+  const k = newZoom / oldZoom;
+  if (k === 1) return;
+  const rect = canvas.getBoundingClientRect();
+  const mx = clientX - rect.left;
+  const my = clientY - rect.top;
+  const baseCx = rect.width * 0.5;
+  const baseCy = rect.height * 0.46;
+  const cx0 = baseCx + state.panX;
+  const cy0 = baseCy + state.panY;
+  state.panX = (mx - (mx - cx0) * k) - baseCx;
+  state.panY = (my - (my - cy0) * k) - baseCy;
+  state.zoom = newZoom;
+}
+
 let lastPinchDist = null;
 let dragStart = null;
 let movedEnough = false;
@@ -2543,7 +2560,7 @@ canvas.addEventListener("pointermove", e => {
     const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
     if (lastPinchDist !== null) {
       const factor = dist / lastPinchDist;
-      state.zoom = Math.max(0.5, Math.min(maxZoomForMode(), state.zoom * factor));
+      zoomAt(factor, (pts[0].x + pts[1].x) * 0.5, (pts[0].y + pts[1].y) * 0.5);
     }
     lastPinchDist = dist;
   }
@@ -2655,6 +2672,11 @@ const datePicker = document.getElementById("datePicker");
 const dateText = document.getElementById("dateText");
 const moonText = document.getElementById("moonText");
 const moonLitPath = document.getElementById("moonLitPath");
+document.getElementById("btnMoonHeader").addEventListener("click", () => {
+  if (state.selectedKind === "moon") { state.selectedKind = null; state.selectedId = null; }
+  else { state.selectedKind = "moon"; state.selectedId = "moon"; }
+  updateInspector();
+});
 
 function moonPhaseSVGPath(ph) {
   const r = 6.5;
@@ -3459,8 +3481,10 @@ function render(now) {
       ctx.fill();
     }
 
-    if (rb.p.id === "earth" && (state.view === "inner" || state.orbitMode !== "true" || state.zoom >= 2.2)) {
-      const mOrb = pr + (state.view === "inner" ? 10 : 5.5);
+    const trueMoonPx = 0.00257 * pxPerAU;
+    const showMoon = rb.p.id === "earth" && (state.orbitMode === "true" ? trueMoonPx >= pr + 3 : true);
+    if (showMoon) {
+      const mOrb = state.orbitMode === "true" ? trueMoonPx : (pr + (state.view === "inner" ? 10 : 5.5));
       const moonSelected = state.selectedKind === "moon";
       if (state.showOrbits || moonSelected) {
         ctx.strokeStyle = moonSelected ? theme.accent : theme.orbit;
