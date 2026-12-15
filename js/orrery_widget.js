@@ -4,7 +4,7 @@
 
 /**
  * Solar System Orrery — iOS Scriptable Widget & Interactive WebView
- * v1.2.0
+ * v1.2.1
  * ------------------------------------------------------------------
  * • 4 Curated Observatory Styles × Dark / Light / Auto (Built-in iOS Fonts):
  *     "brass"   → Horological Brass (Obsidian Dark & Enamel Ivory Light, default)
@@ -2243,7 +2243,7 @@ function buildInteractiveHTML(opts) {
   </div>
   <div class="pop-divider"></div>
   <div class="toggle-row" id="rowMinors">
-    <span>Minor Bodies (Ceres–Pluto)</span>
+    <span>Minor Bodies</span>
     <span class="switch on" id="swMinors"></span>
   </div>
   <div class="toggle-row sub" id="rowMinorLabels">
