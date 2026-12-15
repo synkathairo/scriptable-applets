@@ -4,7 +4,7 @@
 
 /**
  * Solar System Orrery — iOS Scriptable Widget & Interactive WebView
- * v1.1
+ * v1.1.1
  * ------------------------------------------------------------------
  * • 4 Curated Observatory Styles × Dark / Light / Auto (Built-in iOS Fonts):
  *     "brass"   → Horological Brass (Obsidian Dark & Enamel Ivory Light, default)
@@ -2206,7 +2206,7 @@ function buildInteractiveHTML(opts) {
       <button id="modeCircular">Circular</button>
       <button id="modeTrue">True AU</button>
     </div>
-    <div class="pop-hint" id="trueScaleHint">True linear AU proportions — zoom up to 60× (the Moon only appears once its true 0.00257 AU orbit clears Earth).</div>
+    <div class="pop-hint" id="trueScaleHint">True linear AU proportions — zoom up to 60×.</div>
   </div>
   <div>
     <div class="pop-section-label">Reference Frame</div>
