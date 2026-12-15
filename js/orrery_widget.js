@@ -4,7 +4,7 @@
 
 /**
  * Solar System Orrery — iOS Scriptable Widget & Interactive WebView
- * v1.1.1
+ * v1.2.0
  * ------------------------------------------------------------------
  * • 4 Curated Observatory Styles × Dark / Light / Auto (Built-in iOS Fonts):
  *     "brass"   → Horological Brass (Obsidian Dark & Enamel Ivory Light, default)
@@ -989,16 +989,18 @@ function parseOptions() {
 // 4. SQUARE 1:1 ORRERY RENDERER (Always perfectly round on any iPhone)
 // ============================================================================
 
-function drawEllipticalPath(ctx, cx, cy, aPx, e, wBarRad) {
-  const bPx = aPx * Math.sqrt(1 - e * e);
-  const steps = 72;
+function drawEllipticalPath(ctx, cx, cy, aAU, e, wBarRad, radiusFn) {
+  const steps = 96;
+  const k = Math.sqrt(1 - e * e);
   const p = new Path();
   for (let i = 0; i <= steps; i++) {
     const E = (i / steps) * Math.PI * 2;
-    const xOrb = aPx * (Math.cos(E) - e);
-    const yOrb = bPx * Math.sin(E);
-    const x = cx + (xOrb * Math.cos(wBarRad) - yOrb * Math.sin(wBarRad));
-    const y = cy - (xOrb * Math.sin(wBarRad) + yOrb * Math.cos(wBarRad));
+    const cosE = Math.cos(E), sinE = Math.sin(E);
+    const rAU = aAU * (1 - e * cosE);
+    const lon = wBarRad + Math.atan2(k * sinE, cosE - e);
+    const rPx = radiusFn(rAU);
+    const x = cx + Math.cos(lon) * rPx;
+    const y = cy - Math.sin(lon) * rPx;
     if (i === 0) p.move(new Point(x, y));
     else p.addLine(new Point(x, y));
   }
@@ -1087,12 +1089,36 @@ function drawSquareOrrery(canvasSize, opts, family) {
   const pxPerAU = maxRadius / maxAU;
   const geoScale = (isGeo && !isTrueAU && opts.view === "inner") ? 0.62 : (isGeo && !isTrueAU ? 0.76 : 1.0);
 
+  const radialAnchors = visiblePlanets.map((p, i) => ({
+    lnA: Math.log(p.a),
+    px: (innerStartR + i * ringStep) * geoScale
+  }));
+  function auToCompressedPx(rAU) {
+    const lnR = Math.log(Math.max(rAU, 1e-6));
+    const last = radialAnchors.length - 1;
+    if (lnR <= radialAnchors[0].lnA) {
+      const slope = (radialAnchors[1].px - radialAnchors[0].px) / (radialAnchors[1].lnA - radialAnchors[0].lnA);
+      return Math.max(2, radialAnchors[0].px + (lnR - radialAnchors[0].lnA) * slope);
+    }
+    if (lnR >= radialAnchors[last].lnA) {
+      const slope = (radialAnchors[last].px - radialAnchors[last - 1].px) / (radialAnchors[last].lnA - radialAnchors[last - 1].lnA);
+      const damp = visiblePlanets.length > 4 ? 0.45 : 1.0;
+      return radialAnchors[last].px + (lnR - radialAnchors[last].lnA) * slope * damp;
+    }
+    for (let i = 0; i < last; i++) {
+      if (lnR <= radialAnchors[i + 1].lnA) {
+        const t = (lnR - radialAnchors[i].lnA) / (radialAnchors[i + 1].lnA - radialAnchors[i].lnA);
+        return radialAnchors[i].px + t * (radialAnchors[i + 1].px - radialAnchors[i].px);
+      }
+    }
+    return radialAnchors[last].px;
+  }
+  const radiusToPx = rAU => isTrueAU ? rAU * pxPerAU : auToCompressedPx(rAU);
+
   function helioVec(body, idxIfPlanet, dt) {
     const st = computePlanetState(body, dt);
-    const aPx = isTrueAU
-      ? st.a * pxPerAU
-      : ((body.kind === "minor" ? innerStartR + body.beltPos * ringStep : innerStartR + idxIfPlanet * ringStep) * geoScale);
-    const drawR = isCircular ? aPx : aPx * (st.r / st.a);
+    const aPx = radiusToPx(st.a);
+    const drawR = isCircular ? aPx : radiusToPx(st.r);
     return { ...st, aPx, drawR, hx: Math.cos(st.lonRad) * drawR, hy: -Math.sin(st.lonRad) * drawR };
   }
 
@@ -1119,7 +1145,7 @@ function drawSquareOrrery(canvasSize, opts, family) {
     if (isCircular) {
       ctx.strokeEllipse(new Rect(sunX - ms.aPx, sunY - ms.aPx, ms.aPx * 2, ms.aPx * 2));
     } else {
-      drawEllipticalPath(ctx, sunX, sunY, ms.aPx, ms.e, ms.wBarRad);
+      drawEllipticalPath(ctx, sunX, sunY, ms.a, ms.e, ms.wBarRad, radiusToPx);
     }
   }
 
@@ -1134,7 +1160,7 @@ function drawSquareOrrery(canvasSize, opts, family) {
     if (isCircular) {
       ctx.strokeEllipse(new Rect(orbCx - st.aPx, orbCy - st.aPx, st.aPx * 2, st.aPx * 2));
     } else {
-      drawEllipticalPath(ctx, orbCx, orbCy, st.aPx, st.e, orbWBar);
+      drawEllipticalPath(ctx, orbCx, orbCy, st.a, st.e, orbWBar, radiusToPx);
     }
 
     if (isGeo) {
@@ -1170,8 +1196,8 @@ function drawSquareOrrery(canvasSize, opts, family) {
         const t1 = (s + 1) / segments;
         const a0 = (st.lonDeg - t0 * trailDeg) * DEG2RAD;
         const a1 = (st.lonDeg - t1 * trailDeg) * DEG2RAD;
-        const r0 = isCircular ? st.aPx : st.aPx * ((1 - st.e * st.e) / (1 + st.e * Math.cos(a0 - st.wBarRad)));
-        const r1 = isCircular ? st.aPx : st.aPx * ((1 - st.e * st.e) / (1 + st.e * Math.cos(a1 - st.wBarRad)));
+        const r0 = isCircular ? st.aPx : radiusToPx(st.a * ((1 - st.e * st.e) / (1 + st.e * Math.cos(a0 - st.wBarRad))));
+        const r1 = isCircular ? st.aPx : radiusToPx(st.a * ((1 - st.e * st.e) / (1 + st.e * Math.cos(a1 - st.wBarRad))));
         const p = new Path();
         p.move(new Point(cx + Math.cos(a0) * r0, cy - Math.sin(a0) * r0));
         p.addLine(new Point(cx + Math.cos(a1) * r1, cy - Math.sin(a1) * r1));
@@ -2986,18 +3012,35 @@ function updateInspector() {
   document.getElementById("inspM3Val").textContent = z.glyph + " " + z.abbr;
 }
 
-function strokeBodyOrbit(cx, cy, aPx, e, wBarRad) {
+function strokeBodyOrbit(cx, cy, aAU, aPx, e, wBarRad, radiusFn) {
   if (state.orbitMode === "circular") {
     ctx.beginPath();
     ctx.arc(cx, cy, aPx, 0, Math.PI * 2);
     ctx.stroke();
-  } else {
+  } else if (state.orbitMode === "true") {
     const bPx = aPx * Math.sqrt(1 - e * e);
     const c = aPx * e;
     const ex = cx - Math.cos(wBarRad) * c;
     const ey = cy + Math.sin(wBarRad) * c;
     ctx.beginPath();
     ctx.ellipse(ex, ey, aPx, bPx, -wBarRad, 0, Math.PI * 2);
+    ctx.stroke();
+  } else {
+    const steps = 96;
+    const k = Math.sqrt(1 - e * e);
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const E = (i / steps) * Math.PI * 2;
+      const cosE = Math.cos(E), sinE = Math.sin(E);
+      const rAU = aAU * (1 - e * cosE);
+      const lon = wBarRad + Math.atan2(k * sinE, cosE - e);
+      const rPx = radiusFn(rAU);
+      const x = cx + Math.cos(lon) * rPx;
+      const y = cy - Math.sin(lon) * rPx;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
     ctx.stroke();
   }
 }
@@ -3241,12 +3284,36 @@ function render(now) {
   const pxPerAU = maxR / maxAU;
   const geoScale = (isGeo && state.orbitMode !== "true" && state.view === "inner") ? 0.62 : (isGeo && state.orbitMode !== "true" ? 0.76 : 1.0);
 
+  const radialAnchors = planetList.map((p, i) => ({
+    lnA: Math.log(p.a),
+    px: (startR + i * stepR) * geoScale
+  }));
+  function auToCompressedPx(rAU) {
+    const lnR = Math.log(Math.max(rAU, 1e-6));
+    const last = radialAnchors.length - 1;
+    if (lnR <= radialAnchors[0].lnA) {
+      const slope = (radialAnchors[1].px - radialAnchors[0].px) / (radialAnchors[1].lnA - radialAnchors[0].lnA);
+      return Math.max(2, radialAnchors[0].px + (lnR - radialAnchors[0].lnA) * slope);
+    }
+    if (lnR >= radialAnchors[last].lnA) {
+      const slope = (radialAnchors[last].px - radialAnchors[last - 1].px) / (radialAnchors[last].lnA - radialAnchors[last - 1].lnA);
+      const damp = planetList.length > 4 ? 0.45 : 1.0;
+      return radialAnchors[last].px + (lnR - radialAnchors[last].lnA) * slope * damp;
+    }
+    for (let i = 0; i < last; i++) {
+      if (lnR <= radialAnchors[i + 1].lnA) {
+        const t = (lnR - radialAnchors[i].lnA) / (radialAnchors[i + 1].lnA - radialAnchors[i].lnA);
+        return radialAnchors[i].px + t * (radialAnchors[i + 1].px - radialAnchors[i].px);
+      }
+    }
+    return radialAnchors[last].px;
+  }
+  const radiusToPx = rAU => state.orbitMode === "true" ? rAU * pxPerAU : auToCompressedPx(rAU);
+
   function helioVecInteractive(body, idxIfPlanet, tMs) {
     const st = bodyPos(body, tMs);
-    const aPx = state.orbitMode === "true"
-      ? st.a * pxPerAU
-      : ((body.kind === "minor" ? startR + body.beltPos * stepR : startR + idxIfPlanet * stepR) * geoScale);
-    const drawR = state.orbitMode === "circular" ? aPx : aPx * (st.r / st.a);
+    const aPx = radiusToPx(st.a);
+    const drawR = state.orbitMode === "circular" ? aPx : radiusToPx(st.r);
     return { ...st, aPx, drawR, hx: Math.cos(st.lonRad) * drawR, hy: -Math.sin(st.lonRad) * drawR };
   }
 
@@ -3260,9 +3327,7 @@ function render(now) {
     ctx.fillStyle = theme.beltColor;
     for (const b of belt) {
       const a = b.angle + drift;
-      const r = state.orbitMode === "true"
-        ? b.au * pxPerAU
-        : ((startR + 3.5 * stepR + b.offset * maxR) * geoScale);
+      const r = radiusToPx(b.au);
       ctx.globalAlpha = b.alpha;
       ctx.beginPath();
       ctx.arc(sunX + Math.cos(a) * r, sunY - Math.sin(a) * r, b.size, 0, Math.PI * 2);
@@ -3304,7 +3369,7 @@ function render(now) {
       const orbCx = (isGeo && isEarth) ? cx : sunX;
       const orbCy = (isGeo && isEarth) ? cy : sunY;
       const orbWBar = (isGeo && isEarth) ? (rb.wBarRad + Math.PI) : rb.wBarRad;
-      strokeBodyOrbit(orbCx, orbCy, rb.aPx, rb.e, orbWBar);
+      strokeBodyOrbit(orbCx, orbCy, rb.a, rb.aPx, rb.e, orbWBar, radiusToPx);
       ctx.setLineDash([]);
       ctx.globalAlpha = 1;
     }
@@ -3345,10 +3410,10 @@ function render(now) {
           const a1 = (rb.lonDeg - t1 * trailDeg) * DEG2RAD;
           const r0 = state.orbitMode === "circular"
             ? rb.aPx
-            : rb.aPx * ((1 - rb.e * rb.e) / (1 + rb.e * Math.cos(a0 - rb.wBarRad)));
+            : radiusToPx(rb.a * ((1 - rb.e * rb.e) / (1 + rb.e * Math.cos(a0 - rb.wBarRad))));
           const r1 = state.orbitMode === "circular"
             ? rb.aPx
-            : rb.aPx * ((1 - rb.e * rb.e) / (1 + rb.e * Math.cos(a1 - rb.wBarRad)));
+            : radiusToPx(rb.a * ((1 - rb.e * rb.e) / (1 + rb.e * Math.cos(a1 - rb.wBarRad))));
           ctx.strokeStyle = pCol;
           ctx.globalAlpha = (1 - t0) * (rb.isSelected ? 0.85 : (theme.isLight ? 0.42 : 0.50));
           ctx.lineWidth = (rb.isSelected ? 2.2 : 1.45) * (1 - t0 * 0.55);
