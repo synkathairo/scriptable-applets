@@ -4,7 +4,7 @@
 
 /**
  * Solar System Orrery — iOS Scriptable Widget & Interactive WebView
- * v1.2.1
+ * v1.2.2
  * ------------------------------------------------------------------
  * • 4 Curated Observatory Styles × Dark / Light / Auto (Built-in iOS Fonts):
  *     "brass"   → Horological Brass (Obsidian Dark & Enamel Ivory Light, default)
@@ -1669,7 +1669,7 @@ function buildInteractiveHTML(opts) {
   .title-block {
     min-width: 0;
     flex: 1;
-    pointer-events: auto;
+    pointer-events: none;
     padding-top: 2px;
   }
   .kicker-row {
@@ -1702,7 +1702,9 @@ function buildInteractiveHTML(opts) {
     white-space: nowrap;
   }
   .moon-line {
-    display: flex;
+    display: inline-flex;
+    width: fit-content;
+    max-width: 100%;
     align-items: center;
     gap: 5px;
     font-size: 11.5px;
