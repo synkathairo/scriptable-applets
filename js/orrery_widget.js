@@ -4,7 +4,7 @@
 
 /**
  * Solar System Orrery — iOS Scriptable Widget & Interactive WebView
- * v1.4.1
+ * v1.4.2
  * ------------------------------------------------------------------
  * • 4 Curated Observatory Styles × Dark / Light / Auto (Built-in iOS Fonts):
  *     "brass"   → Horological Brass (Obsidian Dark & Enamel Ivory Light, default)
@@ -2321,6 +2321,10 @@ function buildInteractiveHTML(opts) {
     <span>Background Stars</span>
     <span class="switch on" id="swStars"></span>
   </div>
+  <div class="toggle-row sub" id="rowStarLabels">
+    <span>Star Labels</span>
+    <span class="switch" id="swStarLabels"></span>
+  </div>
 </div>
 
 <div class="inspector" id="inspector">
@@ -2467,6 +2471,7 @@ const state = {
   showZodiac: true,
   showConstellations: false,
   showStars: ${opts.showStars ? "true" : "false"},
+  showStarLabels: false,
   planetShading: "auto",
   menuOpen: false,
   selectedKind: null, // "body" | "sun" | "zodiac" | "star"
@@ -2963,7 +2968,9 @@ bindSwitch("rowTrails", "swTrails", "showTrails");
 bindSwitch("rowZodiac", "swZodiac", "showZodiac");
 bindSwitch("rowConstellations", "swConstellations", "showConstellations");
 bindSwitch("rowStars", "swStars", "showStars");
+bindSwitch("rowStarLabels", "swStarLabels", "showStarLabels");
 document.getElementById("swStars").classList.toggle("on", state.showStars);
+document.getElementById("swStarLabels").classList.toggle("on", state.showStarLabels);
 function setPlanetShading(mode) {
   state.planetShading = mode;
   document.getElementById("shAuto").classList.toggle("active", mode === "auto");
@@ -3434,7 +3441,7 @@ function render(now) {
     ctx.arc(sx, sy, sr, 0, Math.PI * 2);
     ctx.fill();
 
-    if ((state.labelMode !== "off" && state.zoom >= 1.35 && s.mag <= 1.0) || isSelected) {
+    if ((state.showStarLabels && state.labelMode !== "off" && s.mag <= (state.zoom >= 1.8 ? 1.8 : 1.0)) || isSelected) {
       ctx.globalAlpha = isSelected ? 0.95 : 0.42;
       ctx.font = (theme.style === "atlas" ? "italic 10px Baskerville, serif" : theme.style === "flight" ? '500 9px "SF Mono", "Menlo", monospace' : "500 9.5px -apple-system, sans-serif");
       ctx.fillStyle = isSelected ? theme.accent : starCol;
