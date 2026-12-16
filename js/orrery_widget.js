@@ -4,7 +4,7 @@
 
 /**
  * Solar System Orrery — iOS Scriptable Widget & Interactive WebView
- * v1.6.1
+ * v1.6.2
  * ------------------------------------------------------------------
  * • 4 Curated Observatory Styles × Dark / Light / Auto (Built-in iOS Fonts):
  *     "brass"   → Horological Brass (Obsidian Dark & Enamel Ivory Light, default)
@@ -4311,7 +4311,7 @@ function render(now) {
           ctx.globalAlpha = moonSelected ? 0.65 : 0.28;
           ctx.lineWidth = moonSelected ? 1.1 : 0.75;
           ctx.beginPath();
-          const steps = Math.max(64, Math.min(256, Math.ceil(Math.PI * 2 / Math.sqrt(1.2 / Math.max(20, mOrb)))));
+          const steps = Math.max(64, Math.min(256, Math.ceil(Math.PI * 2 / Math.sqrt(1.2 / Math.max(20, trueMoonPx)))));
           const cosN = Math.cos(em.nodeRad), sinN = Math.sin(em.nodeRad);
           const cosI = Math.cos(em.incRad), sinI = Math.sin(em.incRad);
           for (let k = 0; k <= steps; k++) {
