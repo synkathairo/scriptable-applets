@@ -4,7 +4,7 @@
 
 /**
  * Solar System Orrery — iOS Scriptable Widget & Interactive WebView
- * v1.4.2
+ * v1.4.3
  * ------------------------------------------------------------------
  * • 4 Curated Observatory Styles × Dark / Light / Auto (Built-in iOS Fonts):
  *     "brass"   → Horological Brass (Obsidian Dark & Enamel Ivory Light, default)
@@ -820,9 +820,10 @@ function raDecToEcliptic(raHours, decDeg) {
   return { lonDeg, lonRad: lonDeg * DEG2RAD, latDeg: latRad * RAD2DEG };
 }
 
+const STAR_BAYER = {"Sirius":"α CMa","Canopus":"α Car","Rigil Kent":"α Cen","Arcturus":"α Boo","Vega":"α Lyr","Capella":"α Aur","Rigel":"β Ori","Procyon":"α CMi","Achernar":"α Eri","Betelgeuse":"α Ori","Hadar":"β Cen","Altair":"α Aql","Acrux":"α Cru","Aldebaran":"α Tau","Antares":"α Sco","Spica":"α Vir","Pollux":"β Gem","Fomalhaut":"α PsA","Deneb":"α Cyg","Mimosa":"β Cru","Regulus":"α Leo","Adhara":"ε CMa","Castor":"α Gem","Gacrux":"γ Cru","Shaula":"λ Sco","Bellatrix":"γ Ori","Elnath":"β Tau","Miaplacidus":"β Car","Alnilam":"ε Ori","Alnair":"α Gru","Alnitak":"ζ Ori","Alioth":"ε UMa","Mirfak":"α Per","Dubhe":"α UMa","Wezen":"δ CMa","Kaus Australis":"ε Sgr","Avior":"ε Car","Alkaid":"η UMa","Sargas":"θ Sco","Menkalinan":"β Aur","Atria":"α TrA","Alhena":"γ Gem","Peacock":"α Pav","Polaris":"α UMi","Mirzam":"β CMa","Alphard":"α Hya","Hamal":"α Ari","Algieba":"γ Leo","Diphda":"β Cet","Nunki":"σ Sgr","Mirach":"β And","Alpheratz":"α And","Menkent":"θ Cen","Rasalhague":"α Oph","Kochab":"β UMi","Saiph":"κ Ori","Algol":"β Per","Denebola":"β Leo","Mintaka":"δ Ori","Alphecca":"α CrB","Dschubba":"δ Sco","Enif":"ε Peg","Scheat":"β Peg","Sabik":"η Oph","Markab":"α Peg","Menkar":"α Cet","Zubeneschamali":"β Lib","Unukalhai":"α Ser","Sheratan":"β Ari","Zubenelgenubi":"α Lib","Deneb Algedi":"δ Cap","Sadalsuud":"β Aqr","Alcyone":"η Tau","Sadalmelik":"α Aqr","Alrescha":"α Psc","Acubens":"α Cnc"};
 const ECLIPTIC_STARS = REAL_STARS.map(([name, raH, decDeg, mag, color, info], idx) => {
   const ec = raDecToEcliptic(raH, decDeg);
-  return { id: "star_" + idx, name, mag, color, info, ...ec };
+  return { id: "star_" + idx, name, bayer: STAR_BAYER[name] || "", mag, color, info, ...ec };
 });
 
 const ZODIAC_PATTERNS = {};
@@ -3203,7 +3204,7 @@ function updateInspector() {
     badge.style.color = theme.isLight ? theme.accent : st.color;
     badge.style.borderColor = theme.isLight ? theme.accent : st.color;
     document.getElementById("inspName").textContent = st.name;
-    document.getElementById("inspKind").textContent = "Catalog Star";
+    document.getElementById("inspKind").textContent = (st.bayer ? st.bayer + " · " : "") + "Catalog Star";
     document.getElementById("inspFact").textContent = st.info;
     document.getElementById("inspM1Lbl").textContent = "Mag V";
     document.getElementById("inspM1Val").textContent = (st.mag >= 0 ? "+" : "") + st.mag.toFixed(2);
@@ -3445,7 +3446,8 @@ function render(now) {
       ctx.globalAlpha = isSelected ? 0.95 : 0.42;
       ctx.font = (theme.style === "atlas" ? "italic 10px Baskerville, serif" : theme.style === "flight" ? '500 9px "SF Mono", "Menlo", monospace' : "500 9.5px -apple-system, sans-serif");
       ctx.fillStyle = isSelected ? theme.accent : starCol;
-      ctx.fillText(s.name, sx + sr + 5, sy + 3);
+      const starLbl = (state.labelMode === "symbols" && s.bayer) ? s.bayer : s.name;
+      ctx.fillText(starLbl, sx + sr + 5, sy + 3);
     }
 
     renderedStars.push({ ...s, x: sx, y: sy });
