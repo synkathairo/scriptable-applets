@@ -4,7 +4,7 @@
 
 /**
  * Solar System Orrery — iOS Scriptable Widget & Interactive WebView
- * v1.6.4
+ * v1.6.5
  * ------------------------------------------------------------------
  * • 4 Curated Observatory Styles × Dark / Light / Auto (Built-in iOS Fonts):
  *     "brass"   → Horological Brass (Obsidian Dark & Enamel Ivory Light, default)
@@ -1815,8 +1815,11 @@ function buildInteractiveHTML(opts) {
     margin-top: 2px;
     white-space: nowrap;
   }
+  .moon-pct { display: inline-block; min-width: 3.6ch; text-align: end; font-variant-numeric: tabular-nums; }
+  .moon-sep { opacity: 0.65; }
   .moon-line {
     display: inline-flex;
+    font-variant-numeric: tabular-nums;
     width: fit-content;
     max-width: 100%;
     align-items: center;
@@ -2112,7 +2115,7 @@ function buildInteractiveHTML(opts) {
     font-family: var(--mono-font);
     font-variant-numeric: tabular-nums;
   }
-  .metric-val { font-size: 12px; font-weight: 600; }
+  .metric-val { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .metric-val.glyph-val { font-family: var(--sym-font); font-size: 13.5px; }
   .metric-lbl {
     font-family: var(--ui-font);
@@ -2199,6 +2202,7 @@ function buildInteractiveHTML(opts) {
   }
   .speed-badge {
     font-family: var(--mono-font);
+    font-variant-numeric: tabular-nums;
     color: var(--text);
     font-weight: 600;
     letter-spacing: 0;
@@ -2343,7 +2347,7 @@ function buildInteractiveHTML(opts) {
     <div class="date-display" id="dateText">—</div>
     <div class="moon-line" id="btnMoonHeader" style="cursor:pointer;pointer-events:auto;" title="Inspect Moon">
       <svg class="moon-glyph" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path id="moonLitPath" d="" fill="currentColor"/></svg>
-      <span id="moonText">—</span>
+      <span class="moon-pct" id="moonPct">—</span><span class="moon-sep">·</span><span id="moonPhase">—</span>
     </div>
   </div>
   <div class="top-actions">
@@ -3063,7 +3067,8 @@ const speedSlider = document.getElementById("speedSlider");
 const speedLabel = document.getElementById("speedLabel");
 const datePicker = document.getElementById("datePicker");
 const dateText = document.getElementById("dateText");
-const moonText = document.getElementById("moonText");
+const moonPctEl = document.getElementById("moonPct");
+const moonPhaseEl = document.getElementById("moonPhase");
 const moonLitPath = document.getElementById("moonLitPath");
 document.getElementById("btnMoonHeader").addEventListener("click", () => {
   if (state.selectedKind === "moon") { state.selectedKind = null; state.selectedId = null; }
@@ -4402,7 +4407,8 @@ function render(now) {
     const d = new Date(state.simTimeMs);
     const months = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
     dateText.textContent = months[d.getMonth()] + " " + String(d.getDate()).padStart(2, "0") + ", " + d.getFullYear();
-    moonText.textContent = moon.name + " · " + moon.illumination + "%";
+    moonPctEl.textContent = moon.illumination + "%";
+    moonPhaseEl.textContent = moon.name;
     moonLitPath.setAttribute("d", moonPhaseSVGPath(moon.ph));
     syncDatePicker();
     if (state.selectedId) updateInspector();
