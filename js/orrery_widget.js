@@ -4,7 +4,7 @@
 
 /**
  * Solar System Orrery — iOS Scriptable Widget & Interactive WebView
- * v1.2.2
+ * v1.3.0
  * ------------------------------------------------------------------
  * • 4 Curated Observatory Styles × Dark / Light / Auto (Built-in iOS Fonts):
  *     "brass"   → Horological Brass (Obsidian Dark & Enamel Ivory Light, default)
@@ -1956,6 +1956,29 @@ function buildInteractiveHTML(opts) {
     text-transform: uppercase;
     color: var(--muted);
   }
+  .follow-btn {
+    border: 1px solid var(--hairline);
+    background: var(--btn-bg);
+    color: var(--muted);
+    font-family: inherit;
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 2px 7px;
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+    white-space: nowrap;
+    margin-left: 2px;
+  }
+  .follow-btn.active {
+    background: var(--accent-soft);
+    border-color: var(--hairline-active);
+    color: var(--accent);
+  }
+  .follow-btn.hidden { display: none; }
+  .toggle-row.true-only { display: none; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--hairline); }
+  .toggle-row.true-only.show { display: flex; }
   .insp-fact {
     font-size: 11.2px;
     color: var(--muted);
@@ -2234,7 +2257,11 @@ function buildInteractiveHTML(opts) {
       <button id="modeCircular">Circular</button>
       <button id="modeTrue">True AU</button>
     </div>
-    <div class="pop-hint" id="trueScaleHint">True linear AU proportions — zoom up to 60×.</div>
+    <div class="pop-hint" id="trueScaleHint">True linear AU proportions — zoom up to 10,000× to reveal moons.</div>
+    <div class="toggle-row true-only" id="rowTrueSizes">
+      <span>True Body Sizes</span>
+      <span class="switch" id="swTrueSizes"></span>
+    </div>
   </div>
   <div>
     <div class="pop-section-label">Reference Frame</div>
@@ -2286,6 +2313,7 @@ function buildInteractiveHTML(opts) {
       <div class="insp-title-row">
         <span class="insp-title" id="inspName">Earth</span>
         <span class="insp-kind" id="inspKind">Planet</span>
+        <button class="follow-btn" id="btnFollow" title="Track &amp; Follow">Follow</button>
       </div>
       <div class="insp-fact" id="inspFact">—</div>
     </div>
@@ -2347,6 +2375,32 @@ const ZODIAC_RING = ${zodiacJSON};
 const ZODIAC_PATTERNS = ${patternsJSON};
 const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
+const PHYS_RADIUS_AU = {
+  sun: 0.00465047, mercury: 0.00001631, venus: 0.00004045, earth: 0.00004259,
+  mars: 0.00002266, jupiter: 0.00046733, saturn: 0.00038926, uranus: 0.00016953,
+  neptune: 0.00016459, vesta: 0.00000176, juno: 0.00000082, ceres: 0.00000314,
+  pallas: 0.00000171, pluto: 0.00000794, moon: 0.00001161
+};
+const PLANET_MOONS = [
+  { id: "phobos", parent: "mars", name: "Phobos", color: "#C8B8A8", lightColor: "#6B5E52", aAU: 0.00006268, periodDays: 0.31891, L0: 92.0, physRadiusAU: 0.000000075, fact: "Inner Martian moon; orbits Mars in 7.7 hours—faster than Mars rotates." },
+  { id: "deimos", parent: "mars", name: "Deimos", color: "#B8AA9C", lightColor: "#6E6358", aAU: 0.00015684, periodDays: 1.26244, L0: 245.0, physRadiusAU: 0.000000041, fact: "Outer Martian moon; tiny world on a 30.3-hour orbit." },
+  { id: "io", parent: "jupiter", name: "Io", color: "#F2D16B", lightColor: "#A68224", aAU: 0.002819, periodDays: 1.769138, L0: 106.1, physRadiusAU: 0.00001218, fact: "Most volcanically active body in the Solar System; 1:2:4 Laplace resonance." },
+  { id: "europa", parent: "jupiter", name: "Europa", color: "#DCE6F0", lightColor: "#5E6E7D", aAU: 0.004486, periodDays: 3.551181, L0: 175.7, physRadiusAU: 0.00001043, fact: "Icy Galilean moon harboring a global subsurface saltwater ocean." },
+  { id: "ganymede", parent: "jupiter", name: "Ganymede", color: "#C8BFA8", lightColor: "#6B6454", aAU: 0.007155, periodDays: 7.154553, L0: 120.5, physRadiusAU: 0.00001761, fact: "Largest moon in the Solar System—bigger than Mercury—with its own magnetosphere." },
+  { id: "callisto", parent: "jupiter", name: "Callisto", color: "#9C968E", lightColor: "#57524B", aAU: 0.012585, periodDays: 16.689018, L0: 84.4, physRadiusAU: 0.00001611, fact: "Outermost Galilean moon; ancient, heavily cratered icy crust." },
+  { id: "enceladus", parent: "saturn", name: "Enceladus", color: "#EEF5FF", lightColor: "#5C6878", aAU: 0.001591, periodDays: 1.370218, L0: 199.2, physRadiusAU: 0.00000168, fact: "Bright icy moon venting water-ice geysers into Saturn's E ring." },
+  { id: "rhea", parent: "saturn", name: "Rhea", color: "#D4D2CC", lightColor: "#66635D", aAU: 0.003523, periodDays: 4.518212, L0: 358.8, physRadiusAU: 0.00000511, fact: "Saturn's second-largest moon; bright cratered ice world." },
+  { id: "titan", parent: "saturn", name: "Titan", color: "#E6B86A", lightColor: "#9E6E24", aAU: 0.008168, periodDays: 15.945421, L0: 15.6, physRadiusAU: 0.00001721, fact: "Saturn's largest moon; dense nitrogen atmosphere and liquid methane lakes." },
+  { id: "titania", parent: "uranus", name: "Titania", color: "#C9D6DE", lightColor: "#586872", aAU: 0.002914, periodDays: 8.705872, L0: 25.0, physRadiusAU: 0.00000527, fact: "Largest moon of Uranus; carved by vast icy fault canyons." },
+  { id: "oberon", parent: "uranus", name: "Oberon", color: "#B8B2B8", lightColor: "#635C63", aAU: 0.003901, periodDays: 13.463234, L0: 283.0, physRadiusAU: 0.00000509, fact: "Outermost major moon of Uranus; dark, ancient cratered surface." },
+  { id: "triton", parent: "neptune", name: "Triton", color: "#D9C8C4", lightColor: "#755D58", aAU: 0.002371, periodDays: 5.876854, L0: 155.0, retrograde: true, physRadiusAU: 0.00000905, fact: "Neptune's largest moon; orbits retrograde, likely a captured Kuiper Belt world." },
+  { id: "charon", parent: "pluto", name: "Charon", color: "#B8AFA8", lightColor: "#635B55", aAU: 0.00013096, periodDays: 6.38723, L0: 210.0, physRadiusAU: 0.00000405, fact: "Pluto's largest moon—half Pluto's diameter; mutually tidally locked." }
+];
+function subMoonAngleRad(m, ms) {
+  const days = toJD(ms) - 2451545.0;
+  const dir = m.retrograde ? -1 : 1;
+  return normDeg(m.L0 + dir * (days / m.periodDays) * 360) * DEG2RAD;
+}
 
 const canvas = document.getElementById("orrery");
 const ctx = canvas.getContext("2d");
@@ -2371,6 +2425,10 @@ const state = {
   menuOpen: false,
   selectedKind: null, // "body" | "sun" | "zodiac" | "star"
   selectedId: null,
+  trueSizes: false,
+  followTarget: null,
+  followGlide: 0,
+  targetZoom: null,
   zoom: 1.0,
   panX: 0,
   panY: 0
@@ -2427,7 +2485,8 @@ function applyTheme(style, appearance) {
 }
 
 function maxZoomForMode() {
-  return state.orbitMode === "true" ? 60.0 : 4.5;
+  if (state.orbitMode !== "true") return 4.5;
+  return state.view === "inner" ? 1000.0 : 10000.0;
 }
 
 function constellationForLon(lonDeg) {
@@ -2520,6 +2579,7 @@ let renderedStars = [];
 let renderedZodiac = [];
 let renderedSun = { x: 0, y: 0, r: 22 };
 let renderedMoon = null;
+let renderedSubMoons = [];
 
 function syncCanvasSize() {
   const w = canvas.clientWidth || window.innerWidth;
@@ -2544,6 +2604,11 @@ function zoomAt(factor, clientX, clientY) {
   const newZoom = Math.max(0.5, Math.min(maxZoomForMode(), oldZoom * factor));
   const k = newZoom / oldZoom;
   if (k === 1) return;
+  state.targetZoom = null;
+  if (state.followTarget) {
+    state.zoom = newZoom;
+    return;
+  }
   const rect = canvas.getBoundingClientRect();
   const mx = clientX - rect.left;
   const my = clientY - rect.top;
@@ -2579,7 +2644,14 @@ canvas.addEventListener("pointermove", e => {
   if (activePointers.size === 1 && dragStart) {
     const dx = e.clientX - dragStart.x;
     const dy = e.clientY - dragStart.y;
-    if (Math.hypot(dx, dy) > 6) movedEnough = true;
+    if (Math.hypot(dx, dy) > 6) {
+      movedEnough = true;
+      if (state.followTarget) {
+        state.followTarget = null;
+        state.targetZoom = null;
+        updateInspector();
+      }
+    }
     state.panX = dragStart.panX + dx;
     state.panY = dragStart.panY + dy;
   } else if (activePointers.size === 2) {
@@ -2594,11 +2666,17 @@ canvas.addEventListener("pointermove", e => {
   }
 });
 
+let lastTapTime = 0;
+let lastTapX = 0;
+let lastTapY = 0;
 canvas.addEventListener("pointerup", e => {
   activePointers.delete(e.pointerId);
   if (activePointers.size < 2) lastPinchDist = null;
   if (!movedEnough && activePointers.size === 0) {
-    handleTap(e.clientX, e.clientY);
+    const nowT = performance.now();
+    const isDbl = (nowT - lastTapTime < 340) && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 26;
+    lastTapTime = nowT; lastTapX = e.clientX; lastTapY = e.clientY;
+    handleTap(e.clientX, e.clientY, isDbl);
   }
 });
 canvas.addEventListener("pointercancel", e => {
@@ -2606,8 +2684,41 @@ canvas.addEventListener("pointercancel", e => {
   lastPinchDist = null;
 });
 
-function handleTap(x, y) {
-  // 1. Check planets, minor bodies, and the Sun (pick closest)
+function idealFollowZoom(kind, id) {
+  if (state.orbitMode !== "true") return 2.2;
+  const inner = state.view === "inner";
+  if (kind === "moon" || id === "earth") return inner ? 85 : 680;
+  if (kind === "submoon") {
+    const sm = PLANET_MOONS.find(m => m.id === id);
+    if (sm && sm.parent === "mars") return inner ? 420 : 3200;
+    if (sm && sm.parent === "pluto") return 3800;
+    return 420;
+  }
+  if (id === "jupiter") return 260;
+  if (id === "saturn") return 320;
+  if (id === "uranus" || id === "neptune") return 560;
+  if (id === "mars") return inner ? 40 : 420;
+  if (id === "pluto") return 3600;
+  return inner ? 10 : 40;
+}
+function startFollow(kind, id) {
+  state.selectedKind = kind;
+  state.selectedId = id;
+  state.followTarget = { kind, id };
+  state.followGlide = 14;
+  const iz = Math.min(maxZoomForMode(), idealFollowZoom(kind, id));
+  if (state.zoom < iz) state.targetZoom = iz;
+  updateInspector();
+}
+
+function handleTap(x, y, isDbl) {
+  // 1. Check planets, minor bodies, planetary moons, Earth's Moon, and the Sun (pick closest)
+  let closestSub = null;
+  let bestSubDist = 18;
+  for (const sm of renderedSubMoons) {
+    const d = Math.hypot(x - sm.x, y - sm.y);
+    if (d < bestSubDist) { bestSubDist = d; closestSub = sm; }
+  }
   let closestBody = null;
   let bestDist = 28;
   for (const rb of renderedBodies) {
@@ -2618,23 +2729,25 @@ function handleTap(x, y) {
     }
   }
   const moonDist = renderedMoon ? Math.hypot(x - renderedMoon.x, y - renderedMoon.y) : Infinity;
-  if (moonDist < 18 && (!closestBody || moonDist < bestDist)) {
-    state.selectedKind = "moon";
-    state.selectedId = "moon";
-    updateInspector();
+  if (moonDist < 18 && (!closestBody || moonDist < bestDist) && (!closestSub || moonDist < bestSubDist)) {
+    if (isDbl) startFollow("moon", "moon");
+    else { state.selectedKind = "moon"; state.selectedId = "moon"; updateInspector(); }
+    return;
+  }
+  if (closestSub && (!closestBody || bestSubDist < bestDist)) {
+    if (isDbl) startFollow("submoon", closestSub.m.id);
+    else { state.selectedKind = "submoon"; state.selectedId = closestSub.m.id; updateInspector(); }
     return;
   }
   const sunDist = Math.hypot(x - renderedSun.x, y - renderedSun.y);
   if (sunDist < Math.max(22, renderedSun.r) && (!closestBody || sunDist < bestDist)) {
-    state.selectedKind = "sun";
-    state.selectedId = "sun";
-    updateInspector();
+    if (isDbl) startFollow("sun", "sun");
+    else { state.selectedKind = "sun"; state.selectedId = "sun"; updateInspector(); }
     return;
   }
   if (closestBody) {
-    state.selectedKind = "body";
-    state.selectedId = closestBody.p.id;
-    updateInspector();
+    if (isDbl) startFollow("body", closestBody.p.id);
+    else { state.selectedKind = "body"; state.selectedId = closestBody.p.id; updateInspector(); }
     return;
   }
 
@@ -2701,6 +2814,32 @@ const dateText = document.getElementById("dateText");
 const moonText = document.getElementById("moonText");
 const moonLitPath = document.getElementById("moonLitPath");
 document.getElementById("btnMoonHeader").addEventListener("click", () => {
+  const followBtn = document.getElementById("btnFollow");
+  const canFollow = ["body", "sun", "moon", "submoon"].includes(state.selectedKind);
+  followBtn.classList.toggle("hidden", !canFollow);
+  const isFollowingThis = !!(state.followTarget && state.followTarget.kind === state.selectedKind && state.followTarget.id === state.selectedId);
+  followBtn.classList.toggle("active", isFollowingThis);
+  followBtn.textContent = isFollowingThis ? "Following" : "Follow";
+
+  if (state.selectedKind === "submoon") {
+    const sm = PLANET_MOONS.find(m => m.id === state.selectedId);
+    if (!sm) { inspector.classList.remove("show"); return; }
+    const parentBody = [...PLANETS, ...MINOR_BODIES].find(b => b.id === sm.parent);
+    const col = theme.isLight ? sm.lightColor : sm.color;
+    badge.textContent = "○";
+    badge.style.color = col;
+    badge.style.borderColor = col;
+    document.getElementById("inspName").textContent = sm.name;
+    document.getElementById("inspKind").textContent = (parentBody ? parentBody.name + " Moon" : "Moon") + (sm.retrograde ? " · Retrograde" : "");
+    document.getElementById("inspFact").textContent = sm.fact;
+    document.getElementById("inspM1Lbl").textContent = "Orbit Dist";
+    document.getElementById("inspM1Val").textContent = Math.round(sm.aAU * 149597871).toLocaleString() + " km";
+    document.getElementById("inspM2Lbl").textContent = "Period";
+    document.getElementById("inspM2Val").textContent = sm.periodDays < 2 ? (sm.periodDays * 24).toFixed(1) + " hr" : sm.periodDays.toFixed(2) + " d";
+    document.getElementById("inspM3Lbl").textContent = "Radius";
+    document.getElementById("inspM3Val").textContent = Math.round(sm.physRadiusAU * 149597871).toLocaleString() + " km";
+    return;
+  }
   if (state.selectedKind === "moon") { state.selectedKind = null; state.selectedId = null; }
   else { state.selectedKind = "moon"; state.selectedId = "moon"; }
   updateInspector();
@@ -2754,6 +2893,8 @@ function syncHeaderMode() {
   const orb = state.orbitMode === "true" ? "TRUE AU" : state.orbitMode === "circular" ? "CIRCULAR" : "ELLIPTIC";
   modeLabel.textContent = sys + " · " + orb;
   trueScaleHint.classList.toggle("show", state.orbitMode === "true");
+  document.getElementById("rowTrueSizes").classList.toggle("show", state.orbitMode === "true");
+  document.getElementById("swTrueSizes").classList.toggle("on", state.trueSizes);
 }
 
 function setOrbitMode(mode) {
@@ -2828,10 +2969,26 @@ btnView.addEventListener("click", () => {
 });
 
 btnReset.addEventListener("click", () => {
+  state.followTarget = null; state.targetZoom = null;
   state.panX = 0; state.panY = 0; state.zoom = 1.0;
   state.selectedKind = null;
   state.selectedId = null;
   updateInspector();
+});
+document.getElementById("rowTrueSizes").addEventListener("click", () => {
+  state.trueSizes = !state.trueSizes;
+  syncControls();
+});
+document.getElementById("btnFollow").addEventListener("click", () => {
+  if (!state.selectedKind || !state.selectedId) return;
+  const isSame = state.followTarget && state.followTarget.kind === state.selectedKind && state.followTarget.id === state.selectedId;
+  if (isSame) {
+    state.followTarget = null;
+    state.targetZoom = null;
+    updateInspector();
+  } else {
+    startFollow(state.selectedKind, state.selectedId);
+  }
 });
 
 btnCloseInsp.addEventListener("click", () => {
@@ -3068,6 +3225,102 @@ function render(now) {
   }
   const { w, h } = dims;
   const theme = currentTheme();
+  if (state.followTarget) {
+    if (state.targetZoom !== null) {
+      const dz = state.targetZoom - state.zoom;
+      if (Math.abs(dz) < Math.max(0.05, state.targetZoom * 0.015)) {
+        state.zoom = state.targetZoom;
+        state.targetZoom = null;
+      } else {
+        state.zoom += dz * 0.16;
+      }
+    }
+    const fMaxR = Math.min(w, h * 0.66) * 0.42 * state.zoom;
+    const fPList = state.view === "inner" ? PLANETS.slice(0, 4) : PLANETS;
+    const fIsGeo = state.frame === "geo";
+    const fStartR = fMaxR * (state.view === "inner" ? 0.25 : 0.16);
+    const fStepR = (fMaxR - fStartR) / (fPList.length - 1);
+    const fMaxAU = state.view === "inner"
+      ? (fIsGeo ? 2.65 : 1.68)
+      : (state.showMinors ? (fIsGeo ? 42.0 : 41.0) : (fIsGeo ? 31.8 : 30.8));
+    const fPxPerAU = fMaxR / fMaxAU;
+    const fGeoScale = (fIsGeo && state.orbitMode !== "true" && state.view === "inner") ? 0.62 : (fIsGeo && state.orbitMode !== "true" ? 0.76 : 1.0);
+    const fAnchors = fPList.map((p, i) => ({ lnA: Math.log(p.a), px: (fStartR + i * fStepR) * fGeoScale }));
+    const fMapR = rAU => {
+      if (state.orbitMode === "true") return rAU * fPxPerAU;
+      const lnR = Math.log(Math.max(rAU, 1e-6));
+      const last = fAnchors.length - 1;
+      if (lnR <= fAnchors[0].lnA) {
+        const s = (fAnchors[1].px - fAnchors[0].px) / (fAnchors[1].lnA - fAnchors[0].lnA);
+        return Math.max(2, fAnchors[0].px + (lnR - fAnchors[0].lnA) * s);
+      }
+      if (lnR >= fAnchors[last].lnA) {
+        const s = (fAnchors[last].px - fAnchors[last - 1].px) / (fAnchors[last].lnA - fAnchors[last - 1].lnA);
+        return fAnchors[last].px + (lnR - fAnchors[last].lnA) * s * (fPList.length > 4 ? 0.45 : 1.0);
+      }
+      for (let i = 0; i < last; i++) {
+        if (lnR <= fAnchors[i + 1].lnA) {
+          const t = (lnR - fAnchors[i].lnA) / (fAnchors[i + 1].lnA - fAnchors[i].lnA);
+          return fAnchors[i].px + t * (fAnchors[i + 1].px - fAnchors[i].px);
+        }
+      }
+      return fAnchors[last].px;
+    };
+    const fVec = b => {
+      const st = bodyPos(b, state.simTimeMs);
+      const r = state.orbitMode === "circular" ? fMapR(st.a) : fMapR(st.r);
+      return { ...st, hx: Math.cos(st.lonRad) * r, hy: -Math.sin(st.lonRad) * r };
+    };
+    const fEarth = fIsGeo ? fVec(PLANETS[2]) : null;
+    const fSunOffX = fIsGeo ? -fEarth.hx : 0;
+    const fSunOffY = fIsGeo ? -fEarth.hy : 0;
+    let tx = 0, ty = 0, foundT = false;
+    const ft = state.followTarget;
+    if (ft.kind === "sun") {
+      tx = fSunOffX; ty = fSunOffY; foundT = true;
+    } else if (ft.kind === "body") {
+      const b = [...fPList, ...(state.showMinors && state.view === "full" ? MINOR_BODIES : [])].find(x => x.id === ft.id);
+      if (b) { const v = fVec(b); tx = fSunOffX + v.hx; ty = fSunOffY + v.hy; foundT = true; }
+    } else if (ft.kind === "moon") {
+      const ev = fVec(PLANETS[2]);
+      const m = moonPhase(state.simTimeMs);
+      const fZoomScale = Math.min(1.35, Math.max(0.85, Math.pow(state.zoom, 0.28)));
+      const ePr = (state.orbitMode === "true" && state.trueSizes)
+        ? Math.max(1.2, PHYS_RADIUS_AU.earth * fPxPerAU)
+        : PLANETS[2].radiusPx[state.view] * 0.82 * fZoomScale;
+      const mOrb = state.orbitMode === "true" ? 0.00257 * fPxPerAU : (ePr + (state.view === "inner" ? 10 : 5.5));
+      const mRad = ev.lonRad + Math.PI + m.angleRad;
+      tx = fSunOffX + ev.hx + Math.cos(mRad) * mOrb;
+      ty = fSunOffY + ev.hy - Math.sin(mRad) * mOrb;
+      foundT = true;
+    } else if (ft.kind === "submoon" && state.orbitMode === "true") {
+      const sm = PLANET_MOONS.find(x => x.id === ft.id);
+      const pb = sm ? [...fPList, ...(state.showMinors && state.view === "full" ? MINOR_BODIES : [])].find(x => x.id === sm.parent) : null;
+      if (sm && pb) {
+        const pv = fVec(pb);
+        const ang = subMoonAngleRad(sm, state.simTimeMs);
+        const mOrb = sm.aAU * fPxPerAU;
+        tx = fSunOffX + pv.hx + Math.cos(ang) * mOrb;
+        ty = fSunOffY + pv.hy - Math.sin(ang) * mOrb;
+        foundT = true;
+      }
+    }
+    if (foundT) {
+      const goalX = -tx, goalY = -ty;
+      if (state.followGlide > 0) {
+        state.panX += (goalX - state.panX) * 0.24;
+        state.panY += (goalY - state.panY) * 0.24;
+        state.followGlide--;
+      } else {
+        state.panX = goalX;
+        state.panY = goalY;
+      }
+    } else {
+      state.followTarget = null;
+      state.targetZoom = null;
+    }
+  }
+
   const cx = w * 0.5 + state.panX;
   const cy = h * 0.46 + state.panY;
   const maxR = Math.min(w, h * 0.66) * 0.42 * state.zoom;
@@ -3344,6 +3597,7 @@ function render(now) {
 
   renderedBodies = [];
   renderedMoon = null;
+  renderedSubMoons = [];
   const moon = moonPhase(state.simTimeMs);
 
   function computeVisualOrbit(body, idxIfPlanet) {
@@ -3433,9 +3687,12 @@ function render(now) {
 
   // Sun corona & photosphere
   const pulse = theme.isLight ? 1.0 : (1 + 0.03 * Math.sin(now * 0.0022));
-  const sunR = state.orbitMode === "true"
-    ? Math.max(3.5, Math.min(14, pxPerAU * 0.14))
-    : Math.max(6, maxR * (state.view === "inner" ? (isGeo ? 0.068 : 0.085) : (isGeo ? 0.054 : 0.066)));
+  const useTrueSizes = state.orbitMode === "true" && state.trueSizes;
+  const sunR = useTrueSizes
+    ? Math.max(1.5, PHYS_RADIUS_AU.sun * pxPerAU)
+    : (state.orbitMode === "true"
+      ? Math.max(3.5, Math.min(14, pxPerAU * 0.14))
+      : Math.max(6, maxR * (state.view === "inner" ? (isGeo ? 0.068 : 0.085) : (isGeo ? 0.054 : 0.066))));
   const sunGrad = ctx.createRadialGradient(sunX, sunY, sunR * 0.15, sunX, sunY, sunR * 3.4 * pulse);
   sunGrad.addColorStop(0, theme.sunCore);
   sunGrad.addColorStop(0.28, theme.sunMid);
@@ -3468,20 +3725,66 @@ function render(now) {
       ? '500 10px "SF Mono", Menlo, monospace'
       : '500 11px "Avenir Next", -apple-system, sans-serif';
 
+  function drawParentSubMoons(rb, pr) {
+    if (state.orbitMode !== "true") return;
+    const moons = PLANET_MOONS.filter(m => m.parent === rb.p.id);
+    if (!moons.length) return;
+    for (const m of moons) {
+      const mOrb = m.aAU * pxPerAU;
+      if (mOrb < pr + 3) continue;
+      const isSelM = state.selectedKind === "submoon" && state.selectedId === m.id;
+      if (state.showOrbits || isSelM) {
+        ctx.strokeStyle = isSelM ? theme.accent : theme.orbit;
+        ctx.globalAlpha = isSelM ? 0.65 : 0.24;
+        ctx.lineWidth = isSelM ? 1.0 : 0.65;
+        ctx.beginPath();
+        ctx.arc(rb.x, rb.y, mOrb, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      const ang = subMoonAngleRad(m, state.simTimeMs);
+      const mx = rb.x + Math.cos(ang) * mOrb;
+      const my = rb.y - Math.sin(ang) * mOrb;
+      const mr = useTrueSizes ? Math.max(1.0, m.physRadiusAU * pxPerAU) : (state.view === "inner" ? 2.0 : 1.7);
+      renderedSubMoons.push({ m, x: mx, y: my, r: mr });
+      if (isSelM) {
+        ctx.strokeStyle = theme.accent;
+        ctx.lineWidth = 1.15;
+        ctx.beginPath();
+        ctx.arc(mx, my, Math.max(mr + 4.5, 7), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = isSelM ? theme.accent : (theme.isLight ? m.lightColor : m.color);
+      ctx.beginPath();
+      ctx.arc(mx, my, mr, 0, Math.PI * 2);
+      ctx.fill();
+      if ((state.labelMode !== "off" && mOrb >= 20) || isSelM) {
+        ctx.font = '500 9.5px "Avenir Next", -apple-system, sans-serif';
+        ctx.fillStyle = isSelM ? theme.accent : theme.textMuted;
+        ctx.globalAlpha = isSelM ? 0.96 : 0.76;
+        ctx.fillText(m.name, mx + mr + 4, my + 3);
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+
   for (const rb of renderedBodies) {
     const isMinor = rb.p.kind === "minor";
     const pCol = theme.isLight ? rb.p.lightColor : rb.p.color;
-    const pr = rb.p.radiusPx[state.view] * (isMinor ? 0.9 : 0.82) * zoomScale;
+    const pr = useTrueSizes
+      ? Math.max(1.2, (PHYS_RADIUS_AU[rb.p.id] || 0.000002) * pxPerAU)
+      : (rb.p.radiusPx[state.view] * (isMinor ? 0.9 : 0.82) * zoomScale);
 
     if (rb.isSelected) {
       ctx.strokeStyle = theme.accent;
       ctx.lineWidth = 1.25;
       ctx.beginPath();
-      ctx.arc(rb.x, rb.y, pr + 7, 0, Math.PI * 2);
+      ctx.arc(rb.x, rb.y, Math.max(pr + 7, 9), 0, Math.PI * 2);
       ctx.stroke();
     }
 
     if (isMinor) {
+      drawParentSubMoons(rb, pr);
       ctx.save();
       ctx.translate(rb.x, rb.y);
       ctx.rotate(Math.PI / 4);
@@ -3513,17 +3816,20 @@ function render(now) {
     }
 
     if (rb.p.hasRings) {
-      ctx.save();
-      ctx.translate(rb.x, rb.y);
-      ctx.rotate(-0.34);
-      ctx.strokeStyle = pCol;
-      ctx.globalAlpha = 0.82;
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, pr * 2.15, pr * 0.68, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-      ctx.globalAlpha = 1;
+      const ringRx = useTrueSizes ? (0.000914 * pxPerAU) : (pr * 2.15);
+      if (ringRx >= 2.2) {
+        ctx.save();
+        ctx.translate(rb.x, rb.y);
+        ctx.rotate(-0.34);
+        ctx.strokeStyle = pCol;
+        ctx.globalAlpha = 0.82;
+        ctx.lineWidth = useTrueSizes ? Math.max(1.0, (0.000914 - 0.000498) * pxPerAU * 0.65) : 1.8;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, ringRx, ringRx * 0.32, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        ctx.globalAlpha = 1;
+      }
     }
 
     if (theme.isLight) {
@@ -3566,7 +3872,7 @@ function render(now) {
       const mRad = rb.lonRad + Math.PI + moon.angleRad;
       const mx = rb.x + Math.cos(mRad) * mOrb;
       const my = rb.y - Math.sin(mRad) * mOrb;
-      const mr = state.view === "inner" ? 2.3 : 1.7;
+      const mr = useTrueSizes ? Math.max(1.0, PHYS_RADIUS_AU.moon * pxPerAU) : (state.view === "inner" ? 2.3 : 1.7);
       renderedMoon = { x: mx, y: my, r: mr };
       if (moonSelected) {
         ctx.strokeStyle = theme.accent;
@@ -3580,6 +3886,7 @@ function render(now) {
       ctx.arc(mx, my, mr, 0, Math.PI * 2);
       ctx.fill();
     }
+    drawParentSubMoons(rb, pr);
 
     if (state.labelMode !== "off" || rb.isSelected) {
       const hideCrowded = state.orbitMode === "true" && state.view === "full" && state.zoom < 3.2 && rb.a < 2.0 && !rb.isSelected;
