@@ -4,7 +4,7 @@
 
 /**
  * Solar System Orrery — iOS Scriptable Widget & Interactive WebView
- * v1.6.5
+ * v1.6.6
  * ------------------------------------------------------------------
  * • 4 Curated Observatory Styles × Dark / Light / Auto (Built-in iOS Fonts):
  *     "brass"   → Horological Brass (Obsidian Dark & Enamel Ivory Light, default)
@@ -691,7 +691,7 @@ const RAD2DEG = 180 / Math.PI;
 const REAL_STARS = [
   ["Sirius", 6.7525, -16.716, -1.46, "#DCE8FF", "A1V · Brightest star in Earth's sky"],
   ["Canopus", 6.3992, -52.696, -0.74, "#EEF4FF", "A9II · Southern supergiant in Carina"],
-  ["Rigil Kent", 14.6600, -60.834, -0.27, "#FFF2D6", "G2V · Nearest star system (4.37 ly)"],
+  ["Rigil Kentaurus", 14.6600, -60.834, -0.27, "#FFF2D6", "G2V · Nearest star system (4.37 ly)"],
   ["Arcturus", 14.2610, 19.182, -0.05, "#FFD4A3", "K1III · Orange giant in Boötes"],
   ["Vega", 18.6156, 38.784, 0.03, "#D8E7FF", "A0V · Former & future north pole star"],
   ["Capella", 5.2782, 45.998, 0.08, "#FFF0CC", "G8III · Quadruple star system in Auriga"],
@@ -820,7 +820,7 @@ function raDecToEcliptic(raHours, decDeg) {
   return { lonDeg, lonRad: lonDeg * DEG2RAD, latDeg: latRad * RAD2DEG };
 }
 
-const STAR_BAYER = {"Sirius":"α CMa","Canopus":"α Car","Rigil Kent":"α Cen","Arcturus":"α Boo","Vega":"α Lyr","Capella":"α Aur","Rigel":"β Ori","Procyon":"α CMi","Achernar":"α Eri","Betelgeuse":"α Ori","Hadar":"β Cen","Altair":"α Aql","Acrux":"α Cru","Aldebaran":"α Tau","Antares":"α Sco","Spica":"α Vir","Pollux":"β Gem","Fomalhaut":"α PsA","Deneb":"α Cyg","Mimosa":"β Cru","Regulus":"α Leo","Adhara":"ε CMa","Castor":"α Gem","Gacrux":"γ Cru","Shaula":"λ Sco","Bellatrix":"γ Ori","Elnath":"β Tau","Miaplacidus":"β Car","Alnilam":"ε Ori","Alnair":"α Gru","Alnitak":"ζ Ori","Alioth":"ε UMa","Mirfak":"α Per","Dubhe":"α UMa","Wezen":"δ CMa","Kaus Australis":"ε Sgr","Avior":"ε Car","Alkaid":"η UMa","Sargas":"θ Sco","Menkalinan":"β Aur","Atria":"α TrA","Alhena":"γ Gem","Peacock":"α Pav","Polaris":"α UMi","Mirzam":"β CMa","Alphard":"α Hya","Hamal":"α Ari","Algieba":"γ Leo","Diphda":"β Cet","Nunki":"σ Sgr","Mirach":"β And","Alpheratz":"α And","Menkent":"θ Cen","Rasalhague":"α Oph","Kochab":"β UMi","Saiph":"κ Ori","Algol":"β Per","Denebola":"β Leo","Mintaka":"δ Ori","Alphecca":"α CrB","Dschubba":"δ Sco","Enif":"ε Peg","Scheat":"β Peg","Sabik":"η Oph","Markab":"α Peg","Menkar":"α Cet","Zubeneschamali":"β Lib","Unukalhai":"α Ser","Sheratan":"β Ari","Zubenelgenubi":"α Lib","Deneb Algedi":"δ Cap","Sadalsuud":"β Aqr","Alcyone":"η Tau","Sadalmelik":"α Aqr","Alrescha":"α Psc","Acubens":"α Cnc"};
+const STAR_BAYER = {"Sirius":"α CMa","Canopus":"α Car","Rigil Kentaurus":"α Cen","Arcturus":"α Boo","Vega":"α Lyr","Capella":"α Aur","Rigel":"β Ori","Procyon":"α CMi","Achernar":"α Eri","Betelgeuse":"α Ori","Hadar":"β Cen","Altair":"α Aql","Acrux":"α Cru","Aldebaran":"α Tau","Antares":"α Sco","Spica":"α Vir","Pollux":"β Gem","Fomalhaut":"α PsA","Deneb":"α Cyg","Mimosa":"β Cru","Regulus":"α Leo","Adhara":"ε CMa","Castor":"α Gem","Gacrux":"γ Cru","Shaula":"λ Sco","Bellatrix":"γ Ori","Elnath":"β Tau","Miaplacidus":"β Car","Alnilam":"ε Ori","Alnair":"α Gru","Alnitak":"ζ Ori","Alioth":"ε UMa","Mirfak":"α Per","Dubhe":"α UMa","Wezen":"δ CMa","Kaus Australis":"ε Sgr","Avior":"ε Car","Alkaid":"η UMa","Sargas":"θ Sco","Menkalinan":"β Aur","Atria":"α TrA","Alhena":"γ Gem","Peacock":"α Pav","Polaris":"α UMi","Mirzam":"β CMa","Alphard":"α Hya","Hamal":"α Ari","Algieba":"γ Leo","Diphda":"β Cet","Nunki":"σ Sgr","Mirach":"β And","Alpheratz":"α And","Menkent":"θ Cen","Rasalhague":"α Oph","Kochab":"β UMi","Saiph":"κ Ori","Algol":"β Per","Denebola":"β Leo","Mintaka":"δ Ori","Alphecca":"α CrB","Dschubba":"δ Sco","Enif":"ε Peg","Scheat":"β Peg","Sabik":"η Oph","Markab":"α Peg","Menkar":"α Cet","Zubeneschamali":"β Lib","Unukalhai":"α Ser","Sheratan":"β Ari","Zubenelgenubi":"α Lib","Deneb Algedi":"δ Cap","Sadalsuud":"β Aqr","Alcyone":"η Tau","Sadalmelik":"α Aqr","Alrescha":"α Psc","Acubens":"α Cnc"};
 const ECLIPTIC_STARS = REAL_STARS.map(([name, raH, decDeg, mag, color, info], idx) => {
   const ec = raDecToEcliptic(raH, decDeg);
   return { id: "star_" + idx, name, bayer: STAR_BAYER[name] || "", mag, color, info, ...ec };
