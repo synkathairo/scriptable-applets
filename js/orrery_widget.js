@@ -4,7 +4,7 @@
 
 /**
  * Solar System Orrery — iOS Scriptable Widget & Interactive WebView
- * v1.4.0
+ * v1.4.1
  * ------------------------------------------------------------------
  * • 4 Curated Observatory Styles × Dark / Light / Auto (Built-in iOS Fonts):
  *     "brass"   → Horological Brass (Obsidian Dark & Enamel Ivory Light, default)
@@ -2860,32 +2860,6 @@ const dateText = document.getElementById("dateText");
 const moonText = document.getElementById("moonText");
 const moonLitPath = document.getElementById("moonLitPath");
 document.getElementById("btnMoonHeader").addEventListener("click", () => {
-  const followBtn = document.getElementById("btnFollow");
-  const canFollow = ["body", "sun", "moon", "submoon"].includes(state.selectedKind);
-  followBtn.classList.toggle("hidden", !canFollow);
-  const isFollowingThis = !!(state.followTarget && state.followTarget.kind === state.selectedKind && state.followTarget.id === state.selectedId);
-  followBtn.classList.toggle("active", isFollowingThis);
-  followBtn.textContent = isFollowingThis ? "Following" : "Follow";
-
-  if (state.selectedKind === "submoon") {
-    const sm = PLANET_MOONS.find(m => m.id === state.selectedId);
-    if (!sm) { inspector.classList.remove("show"); return; }
-    const parentBody = [...PLANETS, ...MINOR_BODIES].find(b => b.id === sm.parent);
-    const col = theme.isLight ? sm.lightColor : sm.color;
-    badge.textContent = "○";
-    badge.style.color = col;
-    badge.style.borderColor = col;
-    document.getElementById("inspName").textContent = sm.name;
-    document.getElementById("inspKind").textContent = (parentBody ? parentBody.name + " Moon" : "Moon") + (sm.retrograde ? " · Retrograde" : "");
-    document.getElementById("inspFact").textContent = sm.fact;
-    document.getElementById("inspM1Lbl").textContent = "Orbit Dist";
-    document.getElementById("inspM1Val").textContent = Math.round(sm.aAU * 149597871).toLocaleString() + " km";
-    document.getElementById("inspM2Lbl").textContent = "Period";
-    document.getElementById("inspM2Val").textContent = sm.periodDays < 2 ? (sm.periodDays * 24).toFixed(1) + " hr" : sm.periodDays.toFixed(2) + " d";
-    document.getElementById("inspM3Lbl").textContent = "Radius";
-    document.getElementById("inspM3Val").textContent = Math.round(sm.physRadiusAU * 149597871).toLocaleString() + " km";
-    return;
-  }
   if (state.selectedKind === "moon") { state.selectedKind = null; state.selectedId = null; }
   else { state.selectedKind = "moon"; state.selectedId = "moon"; }
   updateInspector();
@@ -3119,6 +3093,33 @@ function updateInspector() {
   }
   const theme = currentTheme();
   const badge = document.getElementById("inspBadge");
+  const followBtn = document.getElementById("btnFollow");
+  const canFollow = ["body", "sun", "moon", "submoon"].includes(state.selectedKind);
+  followBtn.classList.toggle("hidden", !canFollow);
+  const isFollowingThis = !!(state.followTarget && state.followTarget.kind === state.selectedKind && state.followTarget.id === state.selectedId);
+  followBtn.classList.toggle("active", isFollowingThis);
+  followBtn.textContent = isFollowingThis ? "Following" : "Follow";
+
+  if (state.selectedKind === "submoon") {
+    const sm = PLANET_MOONS.find(m => m.id === state.selectedId);
+    if (!sm) { inspector.classList.remove("visible"); return; }
+    const parentBody = [...PLANETS, ...MINOR_BODIES].find(b => b.id === sm.parent);
+    const col = theme.isLight ? sm.lightColor : sm.color;
+    inspector.classList.add("visible");
+    badge.textContent = "○";
+    badge.style.color = col;
+    badge.style.borderColor = col;
+    document.getElementById("inspName").textContent = sm.name;
+    document.getElementById("inspKind").textContent = (parentBody ? parentBody.name + " Moon" : "Moon") + (sm.retrograde ? " · Retrograde" : "");
+    document.getElementById("inspFact").textContent = sm.fact;
+    document.getElementById("inspM1Lbl").textContent = "Orbit Dist";
+    document.getElementById("inspM1Val").textContent = Math.round(sm.aAU * 149597871).toLocaleString() + " km";
+    document.getElementById("inspM2Lbl").textContent = "Period";
+    document.getElementById("inspM2Val").textContent = sm.periodDays < 2 ? (sm.periodDays * 24).toFixed(1) + " hr" : sm.periodDays.toFixed(2) + " d";
+    document.getElementById("inspM3Lbl").textContent = "Radius";
+    document.getElementById("inspM3Val").textContent = Math.round(sm.physRadiusAU * 149597871).toLocaleString() + " km";
+    return;
+  }
 
   if (state.selectedKind === "moon") {
     const m = moonPhase(state.simTimeMs);
