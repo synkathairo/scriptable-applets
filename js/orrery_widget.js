@@ -4,7 +4,7 @@
 
 /**
  * Solar System Orrery — iOS Scriptable Widget & Interactive WebView
- * v1.5.0
+ * v1.5.1
  * ------------------------------------------------------------------
  * • 4 Curated Observatory Styles × Dark / Light / Auto (Built-in iOS Fonts):
  *     "brass"   → Horological Brass (Obsidian Dark & Enamel Ivory Light, default)
@@ -925,6 +925,8 @@ function parseOptions() {
     showMinors: false,
     showStars: true,
     showLabels: true,
+    tiltDeg: 0,
+    yawDeg: 0,
     useSymbols: false,
     date: new Date(),
     customDate: false
@@ -945,6 +947,8 @@ function parseOptions() {
   if (qp.minors === "1") opts.showMinors = true;
   if (qp.stars === "0") opts.showStars = false;
   else if (qp.stars === "1") opts.showStars = true;
+  if (qp.tilt !== undefined && !isNaN(Number(qp.tilt))) opts.tiltDeg = Math.max(0, Math.min(90, Math.round(Number(qp.tilt))));
+  if (qp.yaw !== undefined && !isNaN(Number(qp.yaw))) opts.yawDeg = ((Math.round(Number(qp.yaw)) % 360) + 360) % 360;
   if (qp.symbols === "1") opts.useSymbols = true;
   if (qp.labels === "0") opts.showLabels = false;
   if (qp.date && /^\d{4}-\d{2}-\d{2}$/.test(qp.date)) {
@@ -970,6 +974,11 @@ function parseOptions() {
       else if (tok === "minors" || tok === "asteroids") opts.showMinors = true;
       else if (tok === "nostars") opts.showStars = false;
       else if (tok === "stars") opts.showStars = true;
+      else if (tok === "top") opts.tiltDeg = 0;
+      else if (tok === "iso" || tok === "45") opts.tiltDeg = 45;
+      else if (tok === "side" || tok === "edge" || tok === "90") opts.tiltDeg = 90;
+      else if (/^tilt=?(\d+(?:\.\d+)?)$/.test(tok)) opts.tiltDeg = Math.max(0, Math.min(90, Math.round(Number(tok.match(/^tilt=?(\d+(?:\.\d+)?)$/)[1]))));
+      else if (/^(?:yaw|spin)=?(-?\d+(?:\.\d+)?)$/.test(tok)) opts.yawDeg = ((Math.round(Number(tok.match(/^(?:yaw|spin)=?(-?\d+(?:\.\d+)?)$/)[1])) % 360) + 360) % 360;
       else if (tok === "nolabels" || tok === "clean") opts.showLabels = false;
       else if (tok === "labels") opts.showLabels = true;
       else if (tok === "symbols" || tok === "glyphs") { opts.showLabels = true; opts.useSymbols = true; }
@@ -1014,6 +1023,32 @@ function drawEllipticalPath(ctx, cx, cy, aAU, e, wBarRad, radiusFn) {
   ctx.strokePath();
 }
 
+const WIDGET_BODY_3D = {
+  mercury: { incDeg: 7.005, nodeDeg: 48.331 },
+  venus:   { incDeg: 3.395, nodeDeg: 76.680 },
+  earth:   { incDeg: 0.0,   nodeDeg: 0.0 },
+  mars:    { incDeg: 1.850, nodeDeg: 49.558 },
+  jupiter: { incDeg: 1.303, nodeDeg: 100.464 },
+  saturn:  { incDeg: 2.489, nodeDeg: 113.665 },
+  uranus:  { incDeg: 0.773, nodeDeg: 74.006 },
+  neptune: { incDeg: 1.770, nodeDeg: 131.784 },
+  vesta:   { incDeg: 7.142, nodeDeg: 103.81 },
+  juno:    { incDeg: 12.982, nodeDeg: 169.85 },
+  ceres:   { incDeg: 10.594, nodeDeg: 80.26 },
+  pallas:  { incDeg: 34.837, nodeDeg: 173.02 },
+  pluto:   { incDeg: 17.16,  nodeDeg: 110.299 }
+};
+function widgetBodyUnit3D(lonRad, id) {
+  const b3 = WIDGET_BODY_3D[id];
+  if (!b3 || b3.incDeg === 0) return { ux: Math.cos(lonRad), uy: Math.sin(lonRad), uz: 0 };
+  const inc = b3.incDeg * DEG2RAD, node = b3.nodeDeg * DEG2RAD;
+  const u = lonRad - node;
+  const cosU = Math.cos(u), sinU = Math.sin(u);
+  const cosN = Math.cos(node), sinN = Math.sin(node);
+  const cosI = Math.cos(inc), sinI = Math.sin(inc);
+  return { ux: cosN * cosU - sinN * sinU * cosI, uy: sinN * cosU + cosN * sinU * cosI, uz: sinU * sinI };
+}
+
 function drawSquareOrrery(canvasSize, opts, family) {
   const theme = THEMES[opts.theme] || THEMES.brass;
   const ctx = new DrawContext();
@@ -1025,16 +1060,47 @@ function drawSquareOrrery(canvasSize, opts, family) {
   const cy = canvasSize / 2;
   const maxRadius = canvasSize * (family === "large" ? 0.40 : 0.43);
   const compassR = maxRadius + canvasSize * 0.024;
+  const tiltDeg = opts.tiltDeg || 0;
+  const yawDeg = opts.yawDeg || 0;
+  const is3D = tiltDeg !== 0 || yawDeg !== 0;
+  const cosY = Math.cos(yawDeg * DEG2RAD), sinY = Math.sin(yawDeg * DEG2RAD);
+  const cosT = Math.cos(tiltDeg * DEG2RAD), sinT = Math.sin(tiltDeg * DEG2RAD);
+  function proj3(x, y, z) {
+    const rx = x * cosY + y * sinY;
+    const ry = -x * sinY + y * cosY;
+    return { x: cx + rx, y: cy - (ry * cosT + z * sinT), depth: -ry * sinT + z * cosT };
+  }
+  function strokeEclRingW(r) {
+    const p = new Path();
+    const steps = 80;
+    for (let k = 0; k <= steps; k++) {
+      const a = (k / steps) * Math.PI * 2;
+      const pt = proj3(Math.cos(a) * r, Math.sin(a) * r, 0);
+      if (k === 0) p.move(new Point(pt.x, pt.y));
+      else p.addLine(new Point(pt.x, pt.y));
+    }
+    ctx.addPath(p);
+    ctx.strokePath();
+  }
 
   // Real J2000 catalog stars (softly dimmed; ink dots on Atlas parchment)
   if (opts.showStars) for (const s of ECLIPTIC_STARS) {
-    if (s.latDeg > 14) continue;
-    const dist = ((s.latDeg + 90) / 90) * compassR;
-    const sx = cx + Math.cos(s.lonRad) * dist;
-    const sy = cy - Math.sin(s.lonRad) * dist;
+    let sx, sy, depthFade = 1;
+    if (!is3D) {
+      if (s.latDeg > 14) continue;
+      const dist = ((s.latDeg + 90) / 90) * compassR;
+      sx = cx + Math.cos(s.lonRad) * dist;
+      sy = cy - Math.sin(s.lonRad) * dist;
+    } else {
+      const lat = s.latDeg * DEG2RAD;
+      const skyR = compassR * 1.18;
+      const pt = proj3(Math.cos(lat) * Math.cos(s.lonRad) * skyR, Math.cos(lat) * Math.sin(s.lonRad) * skyR, Math.sin(lat) * skyR);
+      sx = pt.x; sy = pt.y;
+      depthFade = pt.depth >= 0 ? 1.0 : Math.max(0.24, 1 + (pt.depth / skyR) * 0.76);
+    }
     if (sx < 2 || sx > canvasSize - 2 || sy < 2 || sy > canvasSize - 2) continue;
     const sr = Math.max(0.65, (1.80 - s.mag * 0.34) * (canvasSize / 420));
-    const alpha = Math.max(0.14, Math.min(0.52, 0.48 - s.mag * 0.09));
+    const alpha = Math.max(0.14, Math.min(0.52, 0.48 - s.mag * 0.09)) * depthFade;
     const starCol = theme.isLight ? "#2A251F" : s.color;
     if (!theme.isLight && s.mag < 0.8) {
       ctx.setFillColor(new Color(starCol, alpha * 0.24));
@@ -1047,12 +1113,14 @@ function drawSquareOrrery(canvasSize, opts, family) {
   // Outer compass ring (double bezel for Brass & Atlas)
   ctx.setStrokeColor(new Color(theme.compass, 0.24));
   ctx.setLineWidth(1.1);
-  ctx.strokeEllipse(new Rect(cx - compassR, cy - compassR, compassR * 2, compassR * 2));
+  if (is3D) strokeEclRingW(compassR);
+  else ctx.strokeEllipse(new Rect(cx - compassR, cy - compassR, compassR * 2, compassR * 2));
   if (theme.doubleRing) {
     const outerR = compassR + 3.5;
     ctx.setStrokeColor(new Color(theme.compass, 0.14));
     ctx.setLineWidth(0.75);
-    ctx.strokeEllipse(new Rect(cx - outerR, cy - outerR, outerR * 2, outerR * 2));
+    if (is3D) strokeEclRingW(outerR);
+    else ctx.strokeEllipse(new Rect(cx - outerR, cy - outerR, outerR * 2, outerR * 2));
   }
 
   for (let deg = 0; deg < 360; deg += 30) {
@@ -1060,25 +1128,27 @@ function drawSquareOrrery(canvasSize, opts, family) {
     const isCardinal = deg % 90 === 0;
     const tickLen = isCardinal ? canvasSize * 0.017 : canvasSize * 0.008;
     const innerR = compassR - tickLen;
+    const p0 = proj3(Math.cos(rad) * innerR, Math.sin(rad) * innerR, 0);
+    const p1 = proj3(Math.cos(rad) * compassR, Math.sin(rad) * compassR, 0);
     const p = new Path();
-    p.move(new Point(cx + Math.cos(rad) * innerR, cy - Math.sin(rad) * innerR));
-    p.addLine(new Point(cx + Math.cos(rad) * compassR, cy - Math.sin(rad) * compassR));
+    p.move(new Point(p0.x, p0.y));
+    p.addLine(new Point(p1.x, p1.y));
     ctx.addPath(p);
     ctx.setStrokeColor(new Color(theme.compass, isCardinal ? 0.42 : 0.18));
     ctx.setLineWidth(isCardinal ? 1.3 : 0.85);
     ctx.strokePath();
   }
 
-  if (family === "large") {
+  const zodiacFade = tiltDeg <= 72 ? 1.0 : Math.max(0, 1 - (tiltDeg - 72) / 16);
+  if (family === "large" && zodiacFade > 0.05) {
     const zR = compassR + 16;
     ctx.setFont(Font.regularSystemFont(11));
-    ctx.setTextColor(new Color(theme.zodiac, 0.62));
+    ctx.setTextColor(new Color(theme.zodiac, 0.62 * zodiacFade));
     ctx.setTextAlignedCenter();
     for (const z of ZODIAC_RING) {
       const rad = z.mid * DEG2RAD;
-      const zx = cx + Math.cos(rad) * zR;
-      const zy = cy - Math.sin(rad) * zR;
-      ctx.drawTextInRect(z.glyph, new Rect(zx - 12, zy - 7, 24, 15));
+      const zp = proj3(Math.cos(rad) * zR, Math.sin(rad) * zR, 0);
+      ctx.drawTextInRect(z.glyph, new Rect(zp.x - 12, zp.y - 7, 24, 15));
     }
   }
 
@@ -1125,34 +1195,60 @@ function drawSquareOrrery(canvasSize, opts, family) {
     const st = computePlanetState(body, dt);
     const aPx = radiusToPx(st.a);
     const drawR = isCircular ? aPx : radiusToPx(st.r);
-    return { ...st, aPx, drawR, hx: Math.cos(st.lonRad) * drawR, hy: -Math.sin(st.lonRad) * drawR };
+    const u = widgetBodyUnit3D(st.lonRad, body.id);
+    return { ...st, aPx, drawR, x3: u.ux * drawR, y3: u.uy * drawR, z3: u.uz * drawR };
+  }
+
+  function drawOrbit3DW(ox3, oy3, oz3, aAU, aPx, e, wBarRad, bodyId) {
+    const steps = 80;
+    const k = Math.sqrt(1 - e * e);
+    const p = new Path();
+    for (let i = 0; i <= steps; i++) {
+      const E = (i / steps) * Math.PI * 2;
+      let lon, rPx;
+      if (isCircular) { lon = E; rPx = aPx; }
+      else {
+        const cosE = Math.cos(E), sinE = Math.sin(E);
+        lon = wBarRad + Math.atan2(k * sinE, cosE - e);
+        rPx = radiusToPx(aAU * (1 - e * cosE));
+      }
+      const u = widgetBodyUnit3D(lon, bodyId);
+      const pt = proj3(ox3 + u.ux * rPx, oy3 + u.uy * rPx, oz3 + u.uz * rPx);
+      if (i === 0) p.move(new Point(pt.x, pt.y));
+      else p.addLine(new Point(pt.x, pt.y));
+    }
+    ctx.addPath(p);
+    ctx.strokePath();
   }
 
   const earthIdx = visiblePlanets.findIndex(p => p.id === "earth");
   const earthRef = isGeo ? helioVec(PLANETS[2], earthIdx >= 0 ? earthIdx : 2, opts.date) : null;
-  const sunX = isGeo ? cx - earthRef.hx : cx;
-  const sunY = isGeo ? cy - earthRef.hy : cy;
+  const sunX3 = isGeo ? -earthRef.x3 : 0;
+  const sunY3 = isGeo ? -earthRef.y3 : 0;
+  const sunZ3 = isGeo ? -earthRef.z3 : 0;
+  const sunPt = proj3(sunX3, sunY3, sunZ3);
+  const sunX = sunPt.x, sunY = sunPt.y;
 
   const states = visiblePlanets.map((p, idx) => {
     const v = helioVec(p, idx, opts.date);
-    return { ...v, idx, px: sunX + v.hx, py: sunY + v.hy };
+    const wx3 = sunX3 + v.x3, wy3 = sunY3 + v.y3, wz3 = sunZ3 + v.z3;
+    const pt = proj3(wx3, wy3, wz3);
+    return { ...v, idx, wx3, wy3, wz3, px: pt.x, py: pt.y, depth: pt.depth };
   });
 
   const minorStates = (opts.showMinors && opts.view === "full")
     ? MINOR_BODIES.map(m => {
         const v = helioVec(m, -1, opts.date);
-        return { ...v, px: sunX + v.hx, py: sunY + v.hy };
+        const wx3 = sunX3 + v.x3, wy3 = sunY3 + v.y3, wz3 = sunZ3 + v.z3;
+        const pt = proj3(wx3, wy3, wz3);
+        return { ...v, wx3, wy3, wz3, px: pt.x, py: pt.y, depth: pt.depth };
       })
     : [];
 
   for (const ms of minorStates) {
     ctx.setStrokeColor(new Color(theme.minorOrbit, 0.15));
     ctx.setLineWidth(0.65);
-    if (isCircular) {
-      ctx.strokeEllipse(new Rect(sunX - ms.aPx, sunY - ms.aPx, ms.aPx * 2, ms.aPx * 2));
-    } else {
-      drawEllipticalPath(ctx, sunX, sunY, ms.a, ms.e, ms.wBarRad, radiusToPx);
-    }
+    drawOrbit3DW(sunX3, sunY3, sunZ3, ms.a, ms.aPx, ms.e, ms.wBarRad, ms.planet.id);
   }
 
   for (const st of states) {
@@ -1160,53 +1256,49 @@ function drawSquareOrrery(canvasSize, opts, family) {
     const isEarth = st.planet.id === "earth";
     ctx.setStrokeColor(new Color(theme.orbit, isEarth ? theme.earthOrbitAlpha : theme.orbitAlpha));
     ctx.setLineWidth(isEarth ? 1.1 : 0.9);
-    const orbCx = (isGeo && isEarth) ? cx : sunX;
-    const orbCy = (isGeo && isEarth) ? cy : sunY;
+    const ox3 = (isGeo && isEarth) ? 0 : sunX3;
+    const oy3 = (isGeo && isEarth) ? 0 : sunY3;
+    const oz3 = (isGeo && isEarth) ? 0 : sunZ3;
     const orbWBar = (isGeo && isEarth) ? (st.wBarRad + Math.PI) : st.wBarRad;
-    if (isCircular) {
-      ctx.strokeEllipse(new Rect(orbCx - st.aPx, orbCy - st.aPx, st.aPx * 2, st.aPx * 2));
-    } else {
-      drawEllipticalPath(ctx, orbCx, orbCy, st.a, st.e, orbWBar, radiusToPx);
-    }
+    drawOrbit3DW(ox3, oy3, oz3, st.a, st.aPx, st.e, orbWBar, st.planet.id);
 
     if (isGeo) {
       if (!isEarth) {
         const spanDays = st.planet.id === "mercury" ? 180 : (st.planet.id === "venus" || st.planet.id === "mars") ? 460 : 540;
         const segments = 32;
         const baseMs = opts.date.getTime();
-        let prevX = st.px;
-        let prevY = st.py;
+        let prevX = st.px, prevY = st.py;
         for (let s = 1; s <= segments; s++) {
           const frac = s / segments;
           const dt = new Date(baseMs - frac * spanDays * 86400000);
           const ev = helioVec(PLANETS[2], earthIdx >= 0 ? earthIdx : 2, dt);
           const pv = helioVec(st.planet, st.idx, dt);
-          const nx = cx + (pv.hx - ev.hx);
-          const ny = cy + (pv.hy - ev.hy);
+          const pt = proj3(pv.x3 - ev.x3, pv.y3 - ev.y3, pv.z3 - ev.z3);
           const p = new Path();
           p.move(new Point(prevX, prevY));
-          p.addLine(new Point(nx, ny));
+          p.addLine(new Point(pt.x, pt.y));
           ctx.addPath(p);
           ctx.setStrokeColor(new Color(pCol, (1 - frac) * (theme.isLight ? 0.45 : 0.60)));
           ctx.setLineWidth(1.7 * (1 - frac * 0.55));
           ctx.strokePath();
-          prevX = nx;
-          prevY = ny;
+          prevX = pt.x; prevY = pt.y;
         }
       }
     } else {
       const trailDeg = opts.view === "inner" ? 56 : 44;
       const segments = 16;
       for (let s = 0; s < segments; s++) {
-        const t0 = s / segments;
-        const t1 = (s + 1) / segments;
+        const t0 = s / segments, t1 = (s + 1) / segments;
         const a0 = (st.lonDeg - t0 * trailDeg) * DEG2RAD;
         const a1 = (st.lonDeg - t1 * trailDeg) * DEG2RAD;
         const r0 = isCircular ? st.aPx : radiusToPx(st.a * ((1 - st.e * st.e) / (1 + st.e * Math.cos(a0 - st.wBarRad))));
         const r1 = isCircular ? st.aPx : radiusToPx(st.a * ((1 - st.e * st.e) / (1 + st.e * Math.cos(a1 - st.wBarRad))));
+        const u0 = widgetBodyUnit3D(a0, st.planet.id), u1 = widgetBodyUnit3D(a1, st.planet.id);
+        const p0 = proj3(u0.ux * r0, u0.uy * r0, u0.uz * r0);
+        const p1 = proj3(u1.ux * r1, u1.uy * r1, u1.uz * r1);
         const p = new Path();
-        p.move(new Point(cx + Math.cos(a0) * r0, cy - Math.sin(a0) * r0));
-        p.addLine(new Point(cx + Math.cos(a1) * r1, cy - Math.sin(a1) * r1));
+        p.move(new Point(p0.x, p0.y));
+        p.addLine(new Point(p1.x, p1.y));
         ctx.addPath(p);
         ctx.setStrokeColor(new Color(pCol, (1 - t0) * (theme.isLight ? 0.45 : 0.62)));
         ctx.setLineWidth(1.9 * (1 - t0 * 0.55));
@@ -1215,7 +1307,6 @@ function drawSquareOrrery(canvasSize, opts, family) {
     }
   }
 
-  // Luminous Sun
   const sunBaseR = opts.view === "inner" ? maxRadius * (isGeo ? 0.068 : 0.092) : maxRadius * (isGeo ? 0.056 : 0.074);
   const sunLayers = [
     { scale: 2.9, color: new Color(theme.sunGlow, theme.isLight ? 0.14 : 0.11) },
@@ -1223,34 +1314,44 @@ function drawSquareOrrery(canvasSize, opts, family) {
     { scale: 1.4, color: new Color(theme.sunMid, theme.isLight ? 0.45 : 0.36) },
     { scale: 1.0, color: new Color(theme.sunCore, 1.0) }
   ];
-  for (const l of sunLayers) {
-    const r = sunBaseR * l.scale;
-    ctx.setFillColor(l.color);
-    ctx.fillEllipse(new Rect(sunX - r, sunY - r, r * 2, r * 2));
-  }
-
   const moon = computeMoonPhase(opts.date);
   const scaleFactor = canvasSize / 420;
 
-  for (const ms of minorStates) {
-    const mx = ms.px;
-    const my = ms.py;
-    const mr = 2.2 * scaleFactor;
-    const mCol = theme.isLight ? ms.planet.lightColor : ms.planet.color;
-    const dp = new Path();
-    dp.move(new Point(mx, my - mr));
-    dp.addLine(new Point(mx + mr, my));
-    dp.addLine(new Point(mx, my + mr));
-    dp.addLine(new Point(mx - mr, my));
-    dp.closeSubpath();
-    ctx.addPath(dp);
-    ctx.setFillColor(new Color(mCol, 0.90));
-    ctx.fillPath();
-  }
+  const drawQueue = [
+    { kind: "sun", depth: sunPt.depth },
+    ...minorStates.map(ms => ({ kind: "minor", ms, depth: ms.depth })),
+    ...states.map(st => ({ kind: "planet", st, depth: st.depth }))
+  ];
+  drawQueue.sort((a, b) => a.depth - b.depth);
 
-  for (const st of states) {
-    const px = st.px;
-    const py = st.py;
+  for (const item of drawQueue) {
+    if (item.kind === "sun") {
+      for (const l of sunLayers) {
+        const r = sunBaseR * l.scale;
+        ctx.setFillColor(l.color);
+        ctx.fillEllipse(new Rect(sunX - r, sunY - r, r * 2, r * 2));
+      }
+      continue;
+    }
+    if (item.kind === "minor") {
+      const ms = item.ms;
+      const mx = ms.px, my = ms.py;
+      const mr = 2.2 * scaleFactor;
+      const mCol = theme.isLight ? ms.planet.lightColor : ms.planet.color;
+      const dp = new Path();
+      dp.move(new Point(mx, my - mr));
+      dp.addLine(new Point(mx + mr, my));
+      dp.addLine(new Point(mx, my + mr));
+      dp.addLine(new Point(mx - mr, my));
+      dp.closeSubpath();
+      ctx.addPath(dp);
+      ctx.setFillColor(new Color(mCol, 0.90));
+      ctx.fillPath();
+      continue;
+    }
+
+    const st = item.st;
+    const px = st.px, py = st.py;
     const pr = st.planet.radiusPx[opts.view] * scaleFactor;
     const pCol = theme.isLight ? st.planet.lightColor : st.planet.color;
 
@@ -1280,14 +1381,21 @@ function drawSquareOrrery(canvasSize, opts, family) {
       const moonOrbitR = pr + (opts.view === "inner" ? 10 : 5.5) * scaleFactor;
       ctx.setStrokeColor(new Color(theme.orbit, 0.30));
       ctx.setLineWidth(0.75 * scaleFactor);
-      ctx.strokeEllipse(new Rect(px - moonOrbitR, py - moonOrbitR, moonOrbitR * 2, moonOrbitR * 2));
+      const mp = new Path();
+      for (let k = 0; k <= 32; k++) {
+        const a = (k / 32) * Math.PI * 2;
+        const pt = proj3(st.wx3 + Math.cos(a) * moonOrbitR, st.wy3 + Math.sin(a) * moonOrbitR, st.wz3);
+        if (k === 0) mp.move(new Point(pt.x, pt.y));
+        else mp.addLine(new Point(pt.x, pt.y));
+      }
+      ctx.addPath(mp);
+      ctx.strokePath();
 
       const moonWorldRad = st.lonRad + Math.PI + moon.angleRad;
-      const mx = px + Math.cos(moonWorldRad) * moonOrbitR;
-      const my = py - Math.sin(moonWorldRad) * moonOrbitR;
+      const mPt = proj3(st.wx3 + Math.cos(moonWorldRad) * moonOrbitR, st.wy3 + Math.sin(moonWorldRad) * moonOrbitR, st.wz3);
       const mr = (opts.view === "inner" ? 2.4 : 1.7) * scaleFactor;
       ctx.setFillColor(new Color(theme.textPrimary, 0.92));
-      ctx.fillEllipse(new Rect(mx - mr, my - mr, mr * 2, mr * 2));
+      ctx.fillEllipse(new Rect(mPt.x - mr, mPt.y - mr, mr * 2, mr * 2));
     }
 
     if (opts.showLabels && (opts.useSymbols || family !== "small" || opts.view === "inner")) {
@@ -1388,7 +1496,7 @@ function buildWidget(opts) {
   w.refreshAfterDate = new Date(Date.now() + 30 * 60 * 1000);
 
   const baseUrl = URLScheme.forRunningScript();
-  w.url = `${baseUrl}?mode=interactive&view=${encodeURIComponent(opts.view)}&style=${encodeURIComponent(opts.style)}&appearance=${encodeURIComponent(opts.appearance)}&orbit=${encodeURIComponent(opts.orbitMode || "elliptic")}&frame=${encodeURIComponent(opts.frame || "helio")}&minors=${opts.showMinors ? "1" : "0"}&stars=${opts.showStars ? "1" : "0"}&date=${encodeURIComponent(formatISODate(opts.date))}&symbols=${opts.useSymbols ? "1" : "0"}&labels=${opts.showLabels ? "1" : "0"}`;
+  w.url = `${baseUrl}?mode=interactive&view=${encodeURIComponent(opts.view)}&style=${encodeURIComponent(opts.style)}&appearance=${encodeURIComponent(opts.appearance)}&orbit=${encodeURIComponent(opts.orbitMode || "elliptic")}&frame=${encodeURIComponent(opts.frame || "helio")}&minors=${opts.showMinors ? "1" : "0"}&stars=${opts.showStars ? "1" : "0"}&tilt=${opts.tiltDeg || 0}&yaw=${opts.yawDeg || 0}&date=${encodeURIComponent(formatISODate(opts.date))}&symbols=${opts.useSymbols ? "1" : "0"}&labels=${opts.showLabels ? "1" : "0"}`;
 
   const canvasPx = family === "small" ? 360 : family === "medium" ? 420 : 560;
   const { image, states, moon } = drawSquareOrrery(canvasPx, opts, family);
@@ -2568,8 +2676,8 @@ const state = {
   zoom: 1.0,
   panX: 0,
   panY: 0,
-  tiltDeg: 0,
-  yawDeg: 0
+  tiltDeg: ${opts.tiltDeg || 0},
+  yawDeg: ${opts.yawDeg || 0}
 };
 
 function currentTheme() {
