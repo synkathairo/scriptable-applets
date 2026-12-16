@@ -4,7 +4,7 @@
 
 /**
  * Solar System Orrery — iOS Scriptable Widget & Interactive WebView
- * v1.6.2
+ * 1.6.3
  * ------------------------------------------------------------------
  * • 4 Curated Observatory Styles × Dark / Light / Auto (Built-in iOS Fonts):
  *     "brass"   → Horological Brass (Obsidian Dark & Enamel Ivory Light, default)
@@ -2959,8 +2959,7 @@ function startFollow(kind, id) {
   state.selectedId = id;
   state.followTarget = { kind, id };
   state.followGlide = 14;
-  const iz = Math.min(maxZoomForMode(), idealFollowZoom(kind, id));
-  if (state.zoom < iz) state.targetZoom = iz;
+  state.targetZoom = null;
   updateInspector();
 }
 
